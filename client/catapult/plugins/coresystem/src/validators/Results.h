@@ -100,6 +100,9 @@ namespace catapult { namespace validators {
 	/// Validation failed because the start epoch is invalid.
 	DEFINE_CORE_RESULT(Link_Start_Epoch_Invalid, 106);
 
+	/// Validation failed because the next iVRF root cannot be reserved.
+	DEFINE_CORE_RESULT(Invalid_Vrf_Reservation, 107);
+
 	// endregion
 
 #ifndef CUSTOM_RESULT_DEFINITION

@@ -201,6 +201,8 @@ namespace catapult { namespace test {
 
 				case PublicKeyType::VRF:
 					AssertPublicKeySubDocument(dbAccountPublicKeys, "vrf", accountPublicKeys.vrf());
+					EXPECT_EQ(accountPublicKeys.vrfRegistrationHeight().unwrap(), GetUint64(dbAccountPublicKeys, "vrfActivationHeight"));
+					++numExpectedFields;
 					break;
 
 				default:
@@ -208,6 +210,14 @@ namespace catapult { namespace test {
 				}
 
 				++numExpectedFields;
+			}
+
+			if (Height(0) != accountPublicKeys.nextVrfActivationHeight()) {
+				const auto next = dbAccountPublicKeys["nextVrf"].get_document().view();
+				const VrfPublicKey root = GetBinaryArray<VrfPublicKey::Size>(next, "publicKey");
+				EXPECT_EQ(accountPublicKeys.nextVrfRoot(), root);
+				EXPECT_EQ(accountPublicKeys.nextVrfActivationHeight().unwrap(), GetUint64(dbAccountPublicKeys, "nextVrfActivationHeight"));
+				numExpectedFields += 2;
 			}
 
 			if (0 != accountPublicKeys.voting().size()) {

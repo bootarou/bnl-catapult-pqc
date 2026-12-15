@@ -37,9 +37,13 @@ namespace catapult { namespace harvesting {
 			: BlockGeneratorAccountDescriptor(CreateZeroKeyPair(), CreateZeroVrfKeyPair())
 	{}
 
-	BlockGeneratorAccountDescriptor::BlockGeneratorAccountDescriptor(crypto::KeyPair&& signingKeyPair, crypto::VrfKeyPair&& vrfKeyPair)
+	BlockGeneratorAccountDescriptor::BlockGeneratorAccountDescriptor(
+			crypto::KeyPair&& signingKeyPair,
+			crypto::VrfKeyPair&& vrfKeyPair,
+			std::optional<crypto::VrfKeyPair> nextVrfKeyPair)
 			: m_signingKeyPair(std::move(signingKeyPair))
 			, m_vrfKeyPair(std::move(vrfKeyPair))
+			, m_nextVrfKeyPair(std::move(nextVrfKeyPair))
 	{}
 
 	const crypto::KeyPair& BlockGeneratorAccountDescriptor::signingKeyPair() const {
@@ -50,9 +54,18 @@ namespace catapult { namespace harvesting {
 		return m_vrfKeyPair;
 	}
 
+	const crypto::VrfKeyPair* BlockGeneratorAccountDescriptor::findVrfKeyPair(const VrfPublicKey& root) const {
+		if (root == m_vrfKeyPair.publicKey())
+			return &m_vrfKeyPair;
+
+		return m_nextVrfKeyPair && root == m_nextVrfKeyPair->publicKey() ? &*m_nextVrfKeyPair : nullptr;
+	}
+
 	bool BlockGeneratorAccountDescriptor::operator==(const BlockGeneratorAccountDescriptor& rhs) const {
 		return m_signingKeyPair.publicKey() == rhs.m_signingKeyPair.publicKey()
-				&& m_vrfKeyPair.publicKey() == rhs.m_vrfKeyPair.publicKey();
+				&& m_vrfKeyPair.publicKey() == rhs.m_vrfKeyPair.publicKey()
+				&& m_nextVrfKeyPair.has_value() == rhs.m_nextVrfKeyPair.has_value()
+				&& (!m_nextVrfKeyPair || m_nextVrfKeyPair->publicKey() == rhs.m_nextVrfKeyPair->publicKey());
 	}
 
 	bool BlockGeneratorAccountDescriptor::operator!=(const BlockGeneratorAccountDescriptor& rhs) const {

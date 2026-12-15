@@ -37,6 +37,10 @@ namespace catapult { namespace harvesting {
 				+ DecryptedPayloadSize(); //      decrypted payload
 	}
 
+	size_t HarvestRequest::ExtendedEncryptedPayloadSize() {
+		return EncryptedPayloadSize() + crypto::PrivateKey::Size;
+	}
+
 	HarvestRequestIdentifier GetRequestIdentifier(const HarvestRequest& request) {
 		HarvestRequestIdentifier requestIdentifier;
 		std::memcpy(requestIdentifier.data(), request.EncryptedPayload.pData, requestIdentifier.size());
@@ -58,7 +62,8 @@ namespace catapult { namespace harvesting {
 		request.Operation = static_cast<HarvestRequestOperation>(buffer[0]);
 		std::memcpy(static_cast<void*>(&request.Height), &buffer[1], sizeof(Height));
 		std::memcpy(request.MainAccountPublicKey.data(), &buffer[1 + sizeof(Height)], Key::Size);
-		request.EncryptedPayload = RawBuffer{ &buffer[1 + sizeof(Height) + Key::Size], HarvestRequest::EncryptedPayloadSize() };
+		const auto headerSize = 1 + sizeof(Height) + Key::Size;
+		request.EncryptedPayload = RawBuffer{ buffer.data() + headerSize, buffer.size() - headerSize };
 		return request;
 	}
 }}

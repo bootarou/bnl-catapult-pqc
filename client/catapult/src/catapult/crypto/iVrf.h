@@ -59,6 +59,13 @@ namespace catapult { namespace crypto {
 		return static_cast<uint64_t>(1) << depth;
 	}
 
+	/// Returns whether a registration can provide a proof for the candidate block height.
+	constexpr bool iVrfIsActiveAt(Height activationHeight, Height blockHeight, uint8_t depth) {
+		return 0 < depth && depth <= iVrf_Max_Tree_Depth
+				&& activationHeight <= blockHeight
+				&& (blockHeight - activationHeight).unwrap() < iVrfLeafCount(depth);
+	}
+
 #pragma pack(push, 1)
 
 	/// Fixed-size iVRF proof: revealed leaf plus its Merkle authentication path.

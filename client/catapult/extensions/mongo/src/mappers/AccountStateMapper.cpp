@@ -81,6 +81,13 @@ namespace catapult { namespace mongo { namespace mappers {
 			StreamPublicKey(publicKeysDocument, "linked", mask, PublicKeyType::Linked, accountPublicKeys.linked());
 			StreamPublicKey(publicKeysDocument, "node", mask, PublicKeyType::Node, accountPublicKeys.node());
 			StreamPublicKey(publicKeysDocument, "vrf", mask, PublicKeyType::VRF, accountPublicKeys.vrf());
+			if (accountPublicKeys.vrf())
+				publicKeysDocument << "vrfActivationHeight" << ToInt64(accountPublicKeys.vrfRegistrationHeight());
+			if (Height(0) != accountPublicKeys.nextVrfActivationHeight()) {
+				publicKeysDocument << "nextVrf" << bson_stream::open_document
+						<< "publicKey" << ToBinary(accountPublicKeys.nextVrfRoot()) << bson_stream::close_document;
+				publicKeysDocument << "nextVrfActivationHeight" << ToInt64(accountPublicKeys.nextVrfActivationHeight());
+			}
 			StreamPublicKeys(publicKeysDocument, "voting", accountPublicKeys.voting());
 
 			publicKeysDocument << bson_stream::close_document;

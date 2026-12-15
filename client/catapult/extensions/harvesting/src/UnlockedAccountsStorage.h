@@ -22,9 +22,11 @@
 #pragma once
 #include "HarvestRequest.h"
 #include "catapult/crypto/SharedKey.h"
+#include "catapult/crypto/iVrf.h"
 #include "catapult/functions.h"
 #include "catapult/types.h"
 #include <map>
+#include <vector>
 
 namespace catapult { namespace harvesting { class BlockGeneratorAccountDescriptor; } }
 
@@ -47,6 +49,9 @@ namespace catapult { namespace harvesting {
 		/// Returns \c true if this storage contains a request identified by \a requestIdentifier.
 		bool contains(const HarvestRequestIdentifier& requestIdentifier);
 
+		/// Returns whether a dual-key request is stored for this signer.
+		bool containsExtended(const Key& harvesterPublicKey) const;
+
 	public:
 		/// Adds harvest request identified by \a requestIdentifier with encrypted payload (\a encryptedPayload)
 		/// and associated \a harvesterPublicKey.
@@ -55,11 +60,21 @@ namespace catapult { namespace harvesting {
 		/// Removes harvest request identified by \a requestIdentifier.
 		void remove(const HarvestRequestIdentifier& requestIdentifier);
 
+		/// Tries stored descriptors for the signer from newest to oldest, until accepted.
+		void findRecent(
+				const Key& harvesterPublicKey,
+				const crypto::MlKemKeyPair& encryptionKeyPair,
+				uint8_t iVrfTreeDepth,
+				const predicate<BlockGeneratorAccountDescriptor&&>& accept) const;
+
 		/// Saves harvest requests that pass \a filter.
 		void save(const predicate<const Key&>& filter) const;
 
 		/// Loads harvest requests using \a encryptionKeyPair and forwards to \a processDescriptor.
-		void load(const crypto::MlKemKeyPair& encryptionKeyPair, const consumer<BlockGeneratorAccountDescriptor&&>& processDescriptor);
+		void load(
+				const crypto::MlKemKeyPair& encryptionKeyPair,
+				const consumer<BlockGeneratorAccountDescriptor&&>& processDescriptor,
+				uint8_t iVrfTreeDepth = crypto::iVrf_Default_Tree_Depth);
 
 	private:
 		void addRequest(
@@ -69,9 +84,18 @@ namespace catapult { namespace harvesting {
 
 		bool tryRemoveRequest(const HarvestRequestIdentifier& requestIdentifier);
 
+		void saveFile(const std::string& filename, size_t size, const predicate<const Key&>& filter) const;
+		void loadFile(
+				const std::string& filename,
+				size_t size,
+				const crypto::MlKemKeyPair& encryptionKeyPair,
+				const consumer<BlockGeneratorAccountDescriptor&&>& processDescriptor,
+				uint8_t iVrfTreeDepth);
+
 	private:
 		std::string m_filename;
 		IdentityToEncryptedPayloadMap m_identityToEncryptedPayloadMap;
 		RequestToHarvesterMap m_requestToHarvesterMap;
+		std::vector<HarvestRequestIdentifier> m_requestOrder;
 	};
 }}

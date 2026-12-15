@@ -12,10 +12,10 @@ describe('FeeCalculator', () => {
 				type: 'transfer_transaction_v1'
 			});
 
-			// Act + Assert: transfer size is 160
-			expect(calculateTransactionFee(transaction, 100)).to.equal(16000n);
-			expect(calculateTransactionFee(transaction, 150)).to.equal(24000n);
-			expect(calculateTransactionFee(transaction, 200)).to.equal(32000n);
+			// Act + Assert: a PQC transfer without mosaics or message is 3796 bytes.
+			expect(calculateTransactionFee(transaction, 100)).to.equal(3796n * 100n);
+			expect(calculateTransactionFee(transaction, 150)).to.equal(3796n * 150n);
+			expect(calculateTransactionFee(transaction, 200)).to.equal(3796n * 200n);
 		});
 
 		it('can calculate fee for transaction with cosignatures', () => {
@@ -25,10 +25,10 @@ describe('FeeCalculator', () => {
 				type: 'transfer_transaction_v1'
 			});
 
-			// Act + Assert: transfer size is 160, cosignature size is 104
-			expect(calculateTransactionFee(transaction, 100, 3)).to.equal(16000n + 312n);
-			expect(calculateTransactionFee(transaction, 150, 4)).to.equal(24000n + 416n);
-			expect(calculateTransactionFee(transaction, 200, 5)).to.equal(32000n + 520n);
+			// Act + Assert: each 3740-byte PQC cosignature is subject to the fee multiplier.
+			expect(calculateTransactionFee(transaction, 100, 3)).to.equal((3796n + 3n * 3740n) * 100n);
+			expect(calculateTransactionFee(transaction, 150, 4)).to.equal((3796n + 4n * 3740n) * 150n);
+			expect(calculateTransactionFee(transaction, 200, 5)).to.equal((3796n + 5n * 3740n) * 200n);
 		});
 	});
 });

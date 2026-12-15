@@ -20,7 +20,7 @@ describe('VotingKeysGenerator', () => {
 		expect(headerOne).to.deep.equal([7n, 11n, 0xFFFFFFFFFFFFFFFFn, 0xFFFFFFFFFFFFFFFFn]);
 
 		const headerRootPublicKey = votingKeysBuffer.subarray(32, 32 + PublicKey.SIZE);
-		const headerTwo = [64, 72].map(offset => reader.getBigUint64(offset, true));
+		const headerTwo = [32 + PublicKey.SIZE, 40 + PublicKey.SIZE].map(offset => reader.getBigUint64(offset, true));
 		expect(headerRootPublicKey).to.deep.equal(rootKeyPair.publicKey.bytes);
 		expect(headerTwo).to.deep.equal([7n, 11n]);
 	});
@@ -38,7 +38,7 @@ describe('VotingKeysGenerator', () => {
 
 		const verifier = new Verifier(rootKeyPair.publicKey);
 		for (let i = 0; 5 > i; ++i) {
-			const startOffset = 80 + (96 * i);
+			const startOffset = 32 + PublicKey.SIZE + 16 + ((PrivateKey.SIZE + Signature.SIZE) * i);
 			const childPrivateKey = new PrivateKey(votingKeysBuffer.subarray(startOffset, startOffset + PrivateKey.SIZE));
 			const signature = new Signature(votingKeysBuffer.subarray(
 				startOffset + PrivateKey.SIZE,
@@ -48,6 +48,8 @@ describe('VotingKeysGenerator', () => {
 			const childKeyPair = new KeyPair(childPrivateKey);
 			const signedPayload = new Uint8Array([...childKeyPair.publicKey.bytes, 11 - i, 0, 0, 0, 0, 0, 0, 0]);
 			expect(verifier.verify(signedPayload, signature), `child at ${i}`).to.equal(true);
+			signedPayload[PublicKey.SIZE] ^= 1;
+			expect(verifier.verify(signedPayload, signature), `wrong epoch at ${i}`).to.equal(false);
 		}
 	});
 });

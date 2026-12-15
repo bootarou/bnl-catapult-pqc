@@ -23,6 +23,7 @@
 #include "BlockGeneratorAccountDescriptor.h"
 #include "HarvestRequest.h"
 #include "catapult/crypto/SharedKey.h"
+#include "catapult/crypto/iVrf.h"
 #include "catapult/functions.h"
 #include <string>
 
@@ -33,7 +34,8 @@ namespace catapult { namespace harvesting {
 	/// Decrypts \a publicKeyPrefixedEncryptedPayload using \a encryptionKeyPair.
 	std::pair<BlockGeneratorAccountDescriptor, bool> TryDecryptBlockGeneratorAccountDescriptor(
 			const RawBuffer& publicKeyPrefixedEncryptedPayload,
-			const crypto::MlKemKeyPair& encryptionKeyPair);
+			const crypto::MlKemKeyPair& encryptionKeyPair,
+			uint8_t iVrfTreeDepth = crypto::iVrf_Default_Tree_Depth);
 
 	/// Reads (encrypted) harvest requests, with heights no greater than \a maxHeight, from \a directory,
 	/// validates using \a encryptionKeyPair and forwards to \a processDescriptor.
@@ -41,5 +43,6 @@ namespace catapult { namespace harvesting {
 			const config::CatapultDirectory& directory,
 			Height maxHeight,
 			const crypto::MlKemKeyPair& encryptionKeyPair,
-			const consumer<const HarvestRequest&, BlockGeneratorAccountDescriptor&&>& processDescriptor);
+			const consumer<const HarvestRequest&, BlockGeneratorAccountDescriptor&&>& processDescriptor,
+			uint8_t iVrfTreeDepth = crypto::iVrf_Default_Tree_Depth);
 }}

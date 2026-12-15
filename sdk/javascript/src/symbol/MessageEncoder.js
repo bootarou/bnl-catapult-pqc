@@ -2,6 +2,7 @@ import { KeyPair } from './KeyPair.js';
 import {
 	MlKemCiphertextSize, decapsulateSharedKey, deriveMlKemPublicKey, encapsulateSharedKey
 } from './SharedKey.js';
+import { AesGcmCipher } from '../Cipher.js';
 import { PublicKey } from '../CryptoTypes.js';
 import {
 	concatArrays, decodeAesGcmWithKey, encodeAesGcmWithKey
@@ -10,6 +11,7 @@ import { deepCompare } from '../utils/arrayHelpers.js';
 import { hexToUint8, isHexString, uint8ToHex } from '../utils/converter.js';
 
 const DELEGATION_MARKER = Uint8Array.from(Buffer.from('FE2A8061577301E2', 'hex'));
+const ENCRYPTED_FRAME_SIZE = MlKemCiphertextSize + AesGcmCipher.TAG_SIZE + 12; // AES-GCM IV is 12 bytes.
 
 const filterExceptions = (statement, exceptions) => {
 	try {
@@ -72,7 +74,7 @@ export default class MessageEncoder {
 	 * @returns {TryDecodeResult} Tuple containing decoded status and message.
 	 */
 	tryDecode(recipientPublicKey, encodedMessage) { // eslint-disable-line no-unused-vars
-		if (1 === encodedMessage[0]) {
+		if (1 === encodedMessage[0] && 1 + ENCRYPTED_FRAME_SIZE <= encodedMessage.length) {
 			const cipherTextEnd = 1 + MlKemCiphertextSize;
 			const [result, message] = filterExceptions(
 				() => {
@@ -85,7 +87,8 @@ export default class MessageEncoder {
 				return { isDecoded: true, message };
 		}
 
-		if (0xFE === encodedMessage[0] && 0 === deepCompare(DELEGATION_MARKER, encodedMessage.slice(0, 8))) {
+		if (0xFE === encodedMessage[0] && DELEGATION_MARKER.length + ENCRYPTED_FRAME_SIZE <= encodedMessage.length
+			&& 0 === deepCompare(DELEGATION_MARKER, encodedMessage.subarray(0, DELEGATION_MARKER.length))) {
 			const cipherTextStart = DELEGATION_MARKER.length;
 			const cipherTextEnd = cipherTextStart + MlKemCiphertextSize;
 			const [result, message] = filterExceptions(
@@ -120,10 +123,14 @@ export default class MessageEncoder {
 	 * @param {Uint8Array} nodeMlKemPublicKey Node's ML-KEM public key (1184 bytes).
 	 * @param {KeyPair} remoteKeyPair Remote key pair.
 	 * @param {KeyPair} vrfKeyPair Vrf key pair.
+	 * @param {KeyPair} [nextVrfKeyPair] Optional key pair for the reserved iVRF root.
 	 * @returns {Uint8Array} Encrypted and encoded harvesting delegation request.
 	 */
-	encodePersistentHarvestingDelegation(nodeMlKemPublicKey, remoteKeyPair, vrfKeyPair) {
-		const message = concatArrays(remoteKeyPair.privateKey.bytes, vrfKeyPair.privateKey.bytes);
+	encodePersistentHarvestingDelegation(nodeMlKemPublicKey, remoteKeyPair, vrfKeyPair, nextVrfKeyPair) {
+		const keys = [remoteKeyPair.privateKey.bytes, vrfKeyPair.privateKey.bytes];
+		if (nextVrfKeyPair)
+			keys.push(nextVrfKeyPair.privateKey.bytes);
+		const message = concatArrays(...keys);
 		const { cipherText, sharedKey } = encapsulateSharedKey(nodeMlKemPublicKey);
 		const { tag, initializationVector, cipherText: encryptedMessage } = encodeAesGcmWithKey(sharedKey, message);
 
@@ -132,7 +139,7 @@ export default class MessageEncoder {
 
 	/**
 	 * Tries to decode encoded message.
-	 * @deprecated This function is only provided for compatability with the original Symbol wallets.
+	 * @deprecated This function retains the legacy hex wrapper, not legacy Ed25519 ciphertext compatibility.
 	 *             Please use `tryDecode` in any new code.
 	 * @param {PublicKey} recipientPublicKey Recipient's public key.
 	 * @param {Uint8Array} encodedMessage Encoded message
@@ -142,7 +149,10 @@ export default class MessageEncoder {
 		const encodedHexString = new TextDecoder().decode(encodedMessage.subarray(1));
 		if (1 === encodedMessage[0] && isHexString(encodedHexString)) {
 			// wallet additionally hex encodes
-			return this.tryDecode(recipientPublicKey, new Uint8Array([1, ...hexToUint8(encodedHexString)]));
+			const decoded = this.tryDecode(recipientPublicKey, new Uint8Array([1, ...hexToUint8(encodedHexString)]));
+			if (decoded.isDecoded)
+				return decoded;
+
 		}
 
 		return this.tryDecode(recipientPublicKey, encodedMessage);
@@ -150,7 +160,7 @@ export default class MessageEncoder {
 
 	/**
 	 * Encodes message to recipient using (deprecated) wallet format.
-	 * @deprecated This function is only provided for compatability with the original Symbol wallets.
+	 * @deprecated This function retains the legacy hex wrapper, not legacy Ed25519 ciphertext compatibility.
 	 *             Please use `encode` in any new code.
 	 * @param {Uint8Array} recipientMlKemPublicKey Recipient's ML-KEM public key (1184 bytes).
 	 * @param {Uint8Array} message Message to encode.

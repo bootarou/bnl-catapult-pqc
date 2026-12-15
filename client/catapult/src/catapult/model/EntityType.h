@@ -76,6 +76,9 @@ namespace catapult { namespace model {
 	/// Vrf key link transaction.
 	DEFINE_TRANSACTION_TYPE(Core, Vrf_Key_Link, 0x02);
 
+	/// Reservation of the next iVRF root.
+	DEFINE_TRANSACTION_TYPE(Core, Vrf_Key_Reservation, 0x03);
+
 	/// Converts an entity \a type into a basic entity type.
 	constexpr BasicEntityType ToBasicEntityType(EntityType type) {
 		// - 0x8000: block bit

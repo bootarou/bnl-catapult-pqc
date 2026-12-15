@@ -36,10 +36,12 @@ namespace catapult { namespace harvesting {
 
 	std::pair<BlockGeneratorAccountDescriptor, bool> TryDecryptBlockGeneratorAccountDescriptor(
 			const RawBuffer& publicKeyPrefixedEncryptedPayload,
-			const crypto::MlKemKeyPair& encryptionKeyPair) {
+			const crypto::MlKemKeyPair& encryptionKeyPair,
+			uint8_t iVrfTreeDepth) {
 		std::vector<uint8_t> decrypted;
 		auto isDecryptSuccessful = crypto::TryDecryptMlKemBlockCipher(publicKeyPrefixedEncryptedPayload, encryptionKeyPair, decrypted);
-		if (!isDecryptSuccessful || HarvestRequest::DecryptedPayloadSize() != decrypted.size())
+		const auto hasNextKey = HarvestRequest::DecryptedPayloadSize() + crypto::PrivateKey::Size == decrypted.size();
+		if (!isDecryptSuccessful || (!hasNextKey && HarvestRequest::DecryptedPayloadSize() != decrypted.size()))
 			return std::make_pair(BlockGeneratorAccountDescriptor(), false);
 
 		auto iter = decrypted.begin();
@@ -48,19 +50,24 @@ namespace catapult { namespace harvesting {
 		};
 
 		auto signingKeyPair = crypto::KeyPair::FromPrivate(extractPrivateKey());
-		auto vrfKeyPair = crypto::VrfKeyPair::FromPrivate(extractPrivateKey());
-		return std::make_pair(BlockGeneratorAccountDescriptor(std::move(signingKeyPair), std::move(vrfKeyPair)), true);
+		auto vrfKeyPair = crypto::VrfKeyPair::FromPrivate(extractPrivateKey(), iVrfTreeDepth);
+		std::optional<crypto::VrfKeyPair> nextKeyPair;
+		if (hasNextKey)
+			nextKeyPair.emplace(crypto::VrfKeyPair::FromPrivate(extractPrivateKey(), iVrfTreeDepth));
+		return std::make_pair(BlockGeneratorAccountDescriptor(std::move(signingKeyPair), std::move(vrfKeyPair), std::move(nextKeyPair)), true);
 	}
 
 	void UnlockedFileQueueConsumer(
 			const config::CatapultDirectory& directory,
 			Height maxHeight,
 			const crypto::MlKemKeyPair& encryptionKeyPair,
-			const consumer<const HarvestRequest&, BlockGeneratorAccountDescriptor&&>& processDescriptor) {
+			const consumer<const HarvestRequest&, BlockGeneratorAccountDescriptor&&>& processDescriptor,
+			uint8_t iVrfTreeDepth) {
 		io::FileQueueReader reader(directory.str());
-		auto appendMessage = [maxHeight, &encryptionKeyPair, &processDescriptor](const auto& buffer) {
+		auto appendMessage = [maxHeight, &encryptionKeyPair, &processDescriptor, iVrfTreeDepth](const auto& buffer) {
 			// filter out invalid requests
-			if (ExpectedSerializedHarvestRequestSize() != buffer.size()) {
+			if (ExpectedSerializedHarvestRequestSize() != buffer.size()
+					&& ExpectedSerializedHarvestRequestSize() + crypto::PrivateKey::Size != buffer.size()) {
 				CATAPULT_LOG(warning) << "rejecting buffer with wrong size: " << buffer.size();
 				return true;
 			}
@@ -71,7 +78,7 @@ namespace catapult { namespace harvesting {
 				return false; // not fully processed
 			}
 
-			auto decryptedPair = TryDecryptBlockGeneratorAccountDescriptor(harvestRequest.EncryptedPayload, encryptionKeyPair);
+			auto decryptedPair = TryDecryptBlockGeneratorAccountDescriptor(harvestRequest.EncryptedPayload, encryptionKeyPair, iVrfTreeDepth);
 			if (!decryptedPair.second) {
 				CATAPULT_LOG(warning) << "rejecting request with encrypted payload that could not be decrypted";
 				return true;

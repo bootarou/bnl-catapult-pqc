@@ -41,7 +41,7 @@ namespace catapult { namespace plugins {
 
 		public:
 			static std::vector<model::EntityType> GetTransactionTypes() {
-				return { model::Entity_Type_Voting_Key_Link, model::Entity_Type_Vrf_Key_Link };
+				return { model::Entity_Type_Voting_Key_Link, model::Entity_Type_Vrf_Key_Link, model::Entity_Type_Vrf_Key_Reservation };
 			}
 
 			static std::vector<std::string> GetCacheNames() {
@@ -90,6 +90,8 @@ namespace catapult { namespace plugins {
 
 					// key link transactions
 					"VrfKeyLinkValidator",
+					"VrfReservedKeyLinkValidator",
+					"VrfKeyReservationValidator",
 					"VotingMultiKeyLinkValidator"
 				};
 			}
@@ -119,6 +121,8 @@ namespace catapult { namespace plugins {
 
 					// key link transactions
 					"VrfKeyLinkObserver",
+					"VrfRegistrationHeightObserver",
+					"VrfKeyReservationObserver",
 					"VotingMultiKeyLinkObserver"
 				};
 			}

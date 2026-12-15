@@ -74,7 +74,8 @@ namespace catapult { namespace crypto {
 
 		void DeriveMlKemSeed(const PrivateKey& privateKey, uint8_t (&mlKemSeed)[Ml_Kem_Seed_Size]) {
 			// domain-separated expansion of the 32-byte private key into the 64-byte ML-KEM (d, z) seed
-			constexpr auto Label = "catapult-mlkem-seed";
+			// Preserve the seven-byte label used by existing 64-bit nodes.
+			constexpr char Label[] = "catapul";
 			Hash512 expandedSeed;
 			Sha512_Builder builder;
 			builder.update({ { reinterpret_cast<const uint8_t*>(Label), sizeof(Label) - 1 }, { privateKey.data(), privateKey.size() } });

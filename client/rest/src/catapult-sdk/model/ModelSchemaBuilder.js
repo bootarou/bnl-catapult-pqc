@@ -185,6 +185,9 @@ export default class ModelSchemaBuilder {
 				linked: { type: ModelType.object, schemaName: 'accountLinkPublicKey' },
 				node: { type: ModelType.object, schemaName: 'accountLinkPublicKey' },
 				vrf: { type: ModelType.object, schemaName: 'accountLinkPublicKey' },
+				vrfActivationHeight: ModelType.uint64,
+				nextVrf: { type: ModelType.object, schemaName: 'accountLinkPublicKey' },
+				nextVrfActivationHeight: ModelType.uint64,
 				voting: { type: ModelType.object, schemaName: 'accountLinkPublicKey.voting' }
 			},
 			activityBucket: {

@@ -174,11 +174,14 @@ namespace catapult { namespace consumers {
 				Height ActivationHeight;
 			};
 
-			static VrfRegistration GetVrfRegistration(const cache::ReadOnlyAccountStateCache& accountStateCache, const Address& blockHarvester) {
+			static VrfRegistration GetVrfRegistration(
+					const cache::ReadOnlyAccountStateCache& accountStateCache,
+					const Address& blockHarvester,
+					Height blockHeight) {
 				VrfRegistration registration;
-				cache::ProcessForwardedAccountState(accountStateCache, blockHarvester, [&registration](const auto& accountState) {
-					registration.Root = state::GetVrfPublicKey(accountState);
-					registration.ActivationHeight = accountState.SupplementalPublicKeys.vrfRegistrationHeight();
+				cache::ProcessForwardedAccountState(accountStateCache, blockHarvester, [&registration, blockHeight](const auto& accountState) {
+					const auto [root, activationHeight] = accountState.SupplementalPublicKeys.vrfRegistrationAt(blockHeight);
+					registration = { root, activationHeight };
 				});
 				return registration;
 			}
@@ -203,9 +206,9 @@ namespace catapult { namespace consumers {
 
 				// post-quantum iVRF: the registered value is a Merkle root; the block-lottery leaf index is
 				// (blockHeight - registration activation height), revealed via the block's iVRF proof
-				auto vrfRegistration = GetVrfRegistration(accountStateCache, accountStateIter.get().Address);
-				if (block.Height < vrfRegistration.ActivationHeight) {
-					CATAPULT_LOG(warning) << "vrf registration not yet active at height " << block.Height;
+				auto vrfRegistration = GetVrfRegistration(accountStateCache, accountStateIter.get().Address, block.Height);
+				if (!crypto::iVrfIsActiveAt(vrfRegistration.ActivationHeight, block.Height, iVrfTreeDepth)) {
+					CATAPULT_LOG(warning) << "vrf registration inactive at height " << block.Height;
 					return chain::Failure_Chain_Block_Invalid_Vrf_Proof;
 				}
 

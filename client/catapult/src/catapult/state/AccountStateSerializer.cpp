@@ -123,8 +123,12 @@ namespace catapult { namespace state {
 			}
 		}
 
+		constexpr uint8_t Next_Vrf_Storage_Flag = 0x08;
+
 		void WriteSupplementalPublicKeys(io::OutputStream& output, const AccountPublicKeys& accountPublicKeys) {
-			io::Write8(output, utils::to_underlying_type(accountPublicKeys.mask()));
+			const auto mask = utils::to_underlying_type(accountPublicKeys.mask());
+			const auto hasNextVrf = Height(0) != accountPublicKeys.nextVrfActivationHeight();
+			io::Write8(output, hasNextVrf ? mask | Next_Vrf_Storage_Flag : mask);
 			io::Write8(output, static_cast<uint8_t>(accountPublicKeys.voting().size()));
 
 			if (HasFlag(AccountPublicKeys::KeyType::Linked, accountPublicKeys.mask()))
@@ -137,6 +141,11 @@ namespace catapult { namespace state {
 				output.write(accountPublicKeys.vrf().get());
 				// iVRF registration activation height (leaf index = blockHeight - vrfRegistrationHeight)
 				io::Write(output, accountPublicKeys.vrfRegistrationHeight());
+			}
+
+			if (hasNextVrf) {
+				output.write(accountPublicKeys.nextVrfRoot());
+				io::Write(output, accountPublicKeys.nextVrfActivationHeight());
 			}
 
 			for (auto i = 0u; i < accountPublicKeys.voting().size(); ++i) {
@@ -213,7 +222,8 @@ namespace catapult { namespace state {
 		}
 
 		void ReadSupplementalPublicKeys(io::InputStream& input, AccountPublicKeys& accountPublicKeys) {
-			auto accountPublicKeysMask = static_cast<AccountPublicKeys::KeyType>(io::Read8(input));
+			const auto mask = io::Read8(input);
+			auto accountPublicKeysMask = static_cast<AccountPublicKeys::KeyType>(mask & ~Next_Vrf_Storage_Flag);
 			auto numVotingKeys = io::Read8(input);
 
 			if (HasFlag(AccountPublicKeys::KeyType::Linked, accountPublicKeysMask))
@@ -226,6 +236,12 @@ namespace catapult { namespace state {
 				ReadSupplementalPublicKey(input, accountPublicKeys.vrf());
 				// iVRF registration activation height (leaf index = blockHeight - vrfRegistrationHeight)
 				accountPublicKeys.setVrfRegistrationHeight(io::Read<Height>(input));
+			}
+
+			if (mask & Next_Vrf_Storage_Flag) {
+				VrfPublicKey root;
+				input.read(root);
+				accountPublicKeys.setNextVrfRegistration(root, io::Read<Height>(input));
 			}
 
 			for (auto i = 0u; i < numVotingKeys; ++i)

@@ -29,4 +29,5 @@ namespace catapult { namespace mongo { namespace mappers {
 
 	/// Creates a mongo vrf key link transaction plugin.
 	std::unique_ptr<MongoTransactionPlugin> CreateVrfKeyLinkTransactionMongoPlugin();
+	std::unique_ptr<MongoTransactionPlugin> CreateVrfKeyReservationTransactionMongoPlugin();
 }}}

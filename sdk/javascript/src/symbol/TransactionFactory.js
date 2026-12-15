@@ -191,7 +191,8 @@ export default class TransactionFactory {
 			Address,
 			Hash256,
 			PublicKey,
-			VotingPublicKey: PublicKey
+			VotingPublicKey: PublicKey,
+			VrfPublicKey: sc.VrfPublicKey
 		};
 		Object.keys(sdkTypeMapping).forEach(name => { factory.addPodParser(name, sdkTypeMapping[name]); });
 

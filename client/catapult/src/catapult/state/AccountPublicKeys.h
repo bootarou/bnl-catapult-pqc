@@ -24,6 +24,7 @@
 #include "catapult/utils/BitwiseEnum.h"
 #include "catapult/types.h"
 #include <memory>
+#include <utility>
 
 namespace catapult { namespace state {
 
@@ -186,6 +187,16 @@ namespace catapult { namespace state {
 		/// Sets the activation \a height of the current iVRF root registration.
 		void setVrfRegistrationHeight(Height height);
 
+		/// Returns the reserved iVRF root and activation height. An unset root has an activation height of zero.
+		const VrfPublicKey& nextVrfRoot() const;
+		Height nextVrfActivationHeight() const;
+
+		/// Updates the reserved iVRF registration.
+		void setNextVrfRegistration(const VrfPublicKey& root, Height activationHeight);
+
+		/// Returns the root and its activation height selected for the candidate block.
+		std::pair<VrfPublicKey, Height> vrfRegistrationAt(Height blockHeight) const;
+
 		/// Gets the (const) voting public keys accessor.
 		const PublicKeysAccessor<model::PinnedVotingKey>& voting() const;
 
@@ -197,6 +208,8 @@ namespace catapult { namespace state {
 		PublicKeyAccessor<Key> m_nodePublicKeyAccessor;
 		PublicKeyAccessor<VrfPublicKey> m_vrfPublicKeyAccessor;
 		Height m_vrfRegistrationHeight = Height(0);
+		VrfPublicKey m_nextVrfRoot{};
+		Height m_nextVrfActivationHeight = Height(0);
 		PublicKeysAccessor<model::PinnedVotingKey> m_votingPublicKeysAccessor;
 	};
 

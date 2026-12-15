@@ -21,6 +21,7 @@
 
 #pragma once
 #include "catapult/crypto/KeyPair.h"
+#include <optional>
 
 namespace catapult { namespace harvesting {
 
@@ -31,7 +32,10 @@ namespace catapult { namespace harvesting {
 		BlockGeneratorAccountDescriptor();
 
 		/// Creates descriptor around \a signingKeyPair and \a vrfKeyPair.
-		BlockGeneratorAccountDescriptor(crypto::KeyPair&& signingKeyPair, crypto::VrfKeyPair&& vrfKeyPair);
+		BlockGeneratorAccountDescriptor(
+				crypto::KeyPair&& signingKeyPair,
+				crypto::VrfKeyPair&& vrfKeyPair,
+				std::optional<crypto::VrfKeyPair> nextVrfKeyPair = std::nullopt);
 
 	public:
 		/// Gets the signing key pair.
@@ -39,6 +43,9 @@ namespace catapult { namespace harvesting {
 
 		/// Gets the vrf key pair.
 		const crypto::VrfKeyPair& vrfKeyPair() const;
+
+		/// Finds the locally loaded key pair matching the selected iVRF root.
+		const crypto::VrfKeyPair* findVrfKeyPair(const VrfPublicKey& root) const;
 
 	public:
 		/// Returns \c true if this descriptor is equal to \a rhs.
@@ -50,5 +57,6 @@ namespace catapult { namespace harvesting {
 	private:
 		crypto::KeyPair m_signingKeyPair;
 		crypto::VrfKeyPair m_vrfKeyPair;
+		std::optional<crypto::VrfKeyPair> m_nextVrfKeyPair;
 	};
 }}

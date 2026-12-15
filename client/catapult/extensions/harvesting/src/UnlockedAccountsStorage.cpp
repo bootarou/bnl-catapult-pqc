@@ -23,6 +23,7 @@
 #include "UnlockedFileQueueConsumer.h"
 #include "catapult/io/RawFile.h"
 #include "catapult/exceptions.h"
+#include <algorithm>
 #include <filesystem>
 
 namespace catapult { namespace harvesting {
@@ -47,8 +48,11 @@ namespace catapult { namespace harvesting {
 			std::filesystem::rename(tempFilename, filename);
 		}
 
-		size_t ReadLastRequestIdentifier(const std::string& filename, HarvestRequestIdentifier& requestIdentifier) {
-			auto encryptedPayloadSize = HarvestRequest::EncryptedPayloadSize();
+		std::string GetPayloadFilename(const std::string& filename, size_t size) {
+			return HarvestRequest::ExtendedEncryptedPayloadSize() == size ? filename + ".ivrf" : filename;
+		}
+
+		size_t ReadLastRequestIdentifier(const std::string& filename, size_t encryptedPayloadSize, HarvestRequestIdentifier& requestIdentifier) {
 			io::RawFile input(filename, io::OpenMode::Read_Only);
 			if (0 != input.size() % encryptedPayloadSize) {
 				CATAPULT_LOG(warning) << filename << " is corrupt with size (" << input.size() << ")";
@@ -62,7 +66,7 @@ namespace catapult { namespace harvesting {
 			return encryptedPayloadStartPosition;
 		}
 
-		void TryRemoveLastRequest(const std::string& filename, const HarvestRequestIdentifier& expectedRequestIdentifier) {
+		void TryRemoveLastRequest(const std::string& filename, size_t encryptedPayloadSize, const HarvestRequestIdentifier& expectedRequestIdentifier) {
 			if (!std::filesystem::exists(filename)) {
 				CATAPULT_LOG(warning) << filename << " does not exist";
 				return;
@@ -74,7 +78,7 @@ namespace catapult { namespace harvesting {
 			}
 
 			HarvestRequestIdentifier requestIdentifier;
-			auto encryptedPayloadStartPosition = ReadLastRequestIdentifier(filename, requestIdentifier);
+			auto encryptedPayloadStartPosition = ReadLastRequestIdentifier(filename, encryptedPayloadSize, requestIdentifier);
 			if (expectedRequestIdentifier != requestIdentifier) {
 				CATAPULT_LOG(warning)
 						<< "last request identifier (" << requestIdentifier << ") "
@@ -93,24 +97,38 @@ namespace catapult { namespace harvesting {
 		return m_identityToEncryptedPayloadMap.cend() != m_identityToEncryptedPayloadMap.find(requestIdentifier);
 	}
 
+	bool UnlockedAccountsStorage::containsExtended(const Key& harvesterPublicKey) const {
+		for (const auto& pair : m_requestToHarvesterMap) {
+			if (pair.second == harvesterPublicKey && HarvestRequest::ExtendedEncryptedPayloadSize() == pair.first.second.size())
+				return true;
+		}
+		return false;
+	}
+
 	void UnlockedAccountsStorage::add(
 			const HarvestRequestIdentifier& requestIdentifier,
 			const RawBuffer& encryptedPayload,
 			const Key& harvesterPublicKey) {
-		if (HarvestRequest::EncryptedPayloadSize() != encryptedPayload.Size)
+		if (HarvestRequest::EncryptedPayloadSize() != encryptedPayload.Size && HarvestRequest::ExtendedEncryptedPayloadSize() != encryptedPayload.Size)
 			CATAPULT_THROW_INVALID_ARGUMENT_1("encrypted payload has invalid size", encryptedPayload.Size);
 
 		if (contains(requestIdentifier))
 			CATAPULT_THROW_INVALID_ARGUMENT_1("cannot add same request identifier to storage multiple times", requestIdentifier);
 
-		SafeAppend(m_filename, encryptedPayload);
+		SafeAppend(GetPayloadFilename(m_filename, encryptedPayload.Size), encryptedPayload);
 
 		std::vector<uint8_t> encryptedPayloadCopy(encryptedPayload.pData, encryptedPayload.pData + encryptedPayload.Size);
 		addRequest(requestIdentifier, encryptedPayloadCopy, harvesterPublicKey);
 	}
 
 	void UnlockedAccountsStorage::remove(const HarvestRequestIdentifier& requestIdentifier) {
-		TryRemoveLastRequest(m_filename, requestIdentifier);
+		const auto iter = m_identityToEncryptedPayloadMap.find(requestIdentifier);
+		if (m_identityToEncryptedPayloadMap.end() != iter) {
+			const auto size = iter->second.size();
+			TryRemoveLastRequest(GetPayloadFilename(m_filename, size), size, requestIdentifier);
+		} else {
+			TryRemoveLastRequest(m_filename, HarvestRequest::EncryptedPayloadSize(), requestIdentifier);
+		}
 
 		if (!tryRemoveRequest(requestIdentifier)) {
 			CATAPULT_LOG(debug) << "cannot remove request identifier " << requestIdentifier << " because it is not in map";
@@ -118,44 +136,77 @@ namespace catapult { namespace harvesting {
 		}
 	}
 
+	void UnlockedAccountsStorage::findRecent(
+			const Key& harvesterPublicKey,
+			const crypto::MlKemKeyPair& encryptionKeyPair,
+			uint8_t iVrfTreeDepth,
+			const predicate<BlockGeneratorAccountDescriptor&&>& accept) const {
+		for (auto iter = m_requestOrder.crbegin(); m_requestOrder.crend() != iter; ++iter) {
+			const auto& request = *m_identityToEncryptedPayloadMap.find(*iter);
+			if (harvesterPublicKey != m_requestToHarvesterMap.find(request)->second)
+				continue;
+
+			auto decrypted = TryDecryptBlockGeneratorAccountDescriptor(request.second, encryptionKeyPair, iVrfTreeDepth);
+			if (decrypted.second && accept(std::move(decrypted.first)))
+				return;
+		}
+	}
+
 	void UnlockedAccountsStorage::save(const predicate<const Key&>& filter) const {
+		for (auto size : { HarvestRequest::EncryptedPayloadSize(), HarvestRequest::ExtendedEncryptedPayloadSize() })
+			saveFile(GetPayloadFilename(m_filename, size), size, filter);
+	}
+
+	void UnlockedAccountsStorage::saveFile(const std::string& filename, size_t size, const predicate<const Key&>& filter) const {
 		std::unique_ptr<io::RawFile> pRawFile;
-		for (const auto& request : m_identityToEncryptedPayloadMap) {
+		for (const auto& identifier : m_requestOrder) {
+			const auto& request = *m_identityToEncryptedPayloadMap.find(identifier);
 			const auto& harvesterPublicKey = m_requestToHarvesterMap.find(request)->second;
-			if (!filter(harvesterPublicKey))
+			if (size != request.second.size() || !filter(harvesterPublicKey))
 				continue;
 
 			// delay file creation, to create file only if needed
 			if (!pRawFile)
-				pRawFile = std::make_unique<io::RawFile>(GetTempFilename(m_filename), io::OpenMode::Read_Write);
+				pRawFile = std::make_unique<io::RawFile>(GetTempFilename(filename), io::OpenMode::Read_Write);
 
 			pRawFile->write(request.second);
 		}
 
 		// if all requests have been filtered out, remove file
-		if (!pRawFile && std::filesystem::exists(m_filename))
-			std::filesystem::remove(m_filename);
+		if (!pRawFile && std::filesystem::exists(filename))
+			std::filesystem::remove(filename);
 
 		if (pRawFile) {
 			// force file close before doing rename
 			pRawFile.reset();
-			std::filesystem::rename(GetTempFilename(m_filename), m_filename);
+			std::filesystem::rename(GetTempFilename(filename), filename);
 		}
 	}
 
 	void UnlockedAccountsStorage::load(
 			const crypto::MlKemKeyPair& encryptionKeyPair,
-			const consumer<BlockGeneratorAccountDescriptor&&>& processDescriptor) {
-		if (!std::filesystem::exists(m_filename))
+			const consumer<BlockGeneratorAccountDescriptor&&>& processDescriptor,
+			uint8_t iVrfTreeDepth) {
+		for (auto size : { HarvestRequest::EncryptedPayloadSize(), HarvestRequest::ExtendedEncryptedPayloadSize() })
+			loadFile(GetPayloadFilename(m_filename, size), size, encryptionKeyPair, processDescriptor, iVrfTreeDepth);
+	}
+
+	void UnlockedAccountsStorage::loadFile(
+			const std::string& filename,
+			size_t size,
+			const crypto::MlKemKeyPair& encryptionKeyPair,
+			const consumer<BlockGeneratorAccountDescriptor&&>& processDescriptor,
+			uint8_t iVrfTreeDepth) {
+		if (!std::filesystem::exists(filename))
 			return;
 
 		// read requests
-		io::RawFile inputFile(m_filename, io::OpenMode::Read_Only);
-		std::vector<uint8_t> encryptedPayload(HarvestRequest::EncryptedPayloadSize());
+		io::RawFile inputFile(filename, io::OpenMode::Read_Only);
+		std::vector<uint8_t> encryptedPayload(size);
 		while (inputFile.position() != inputFile.size()) {
 			inputFile.read(encryptedPayload);
 
-			auto decryptedPair = TryDecryptBlockGeneratorAccountDescriptor(encryptedPayload, encryptionKeyPair);
+			auto decryptedPair = TryDecryptBlockGeneratorAccountDescriptor(encryptedPayload, encryptionKeyPair, iVrfTreeDepth);
 			if (!decryptedPair.second)
 				CATAPULT_THROW_RUNTIME_ERROR("malformed harvesters file");
 
@@ -174,8 +225,12 @@ namespace catapult { namespace harvesting {
 			const HarvestRequestIdentifier& requestIdentifier,
 			const std::vector<uint8_t>& encryptedPayload,
 			const Key& harvesterPublicKey) {
-		auto iter = m_identityToEncryptedPayloadMap.emplace(requestIdentifier, encryptedPayload).first;
-		m_requestToHarvesterMap.emplace(*iter, harvesterPublicKey);
+		// Keep prior encrypted requests so that a rollback can restore the previous delegation.
+		const auto [iter, inserted] = m_identityToEncryptedPayloadMap.emplace(requestIdentifier, encryptedPayload);
+		if (inserted) {
+			m_requestToHarvesterMap.emplace(*iter, harvesterPublicKey);
+			m_requestOrder.push_back(requestIdentifier);
+		}
 	}
 
 	bool UnlockedAccountsStorage::tryRemoveRequest(const HarvestRequestIdentifier& requestIdentifier) {
@@ -185,6 +240,7 @@ namespace catapult { namespace harvesting {
 
 		m_requestToHarvesterMap.erase(*iter); // note, in this case *iter is a key for requestToHarvesterMap
 		m_identityToEncryptedPayloadMap.erase(iter);
+		m_requestOrder.erase(std::remove(m_requestOrder.begin(), m_requestOrder.end(), requestIdentifier), m_requestOrder.end());
 		return true;
 	}
 }}

@@ -144,6 +144,7 @@ namespace catapult { namespace model {
 
 	/// Block was received (type information only).
 	DEFINE_CORE_NOTIFICATION(Block_Type, 0x0013, Validator);
+	DEFINE_CORE_NOTIFICATION(Vrf_Key_Reservation, 0x0014, All);
 
 #undef DEFINE_CORE_NOTIFICATION
 

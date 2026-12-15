@@ -21,6 +21,65 @@ export const IVRF_MAX_TREE_DEPTH = 32;
  */
 export const iVrfLeafCount = depth => 1n << BigInt(depth);
 
+const isValidDepth = depth => Number.isInteger(depth) && 1 <= depth && depth <= IVRF_MAX_TREE_DEPTH;
+const isValidIndex = (index, depth) => Number.isSafeInteger(index) && 0 <= index && BigInt(index) < iVrfLeafCount(depth);
+const isHash = bytes => bytes instanceof Uint8Array && 32 === bytes.length;
+
+/**
+ * Calculates the current registration's height window and renewal status.
+ * @param {bigint} chainHeight Height of the latest accepted block.
+ * @param {bigint|null} activationHeight Height at which the registration becomes active, or null for no registration.
+ * @param {number} depth Network iVRF tree depth.
+ * @param {bigint} warningThreshold Number of remaining eligible blocks at which to warn.
+ * @returns {{status: string, lastEligibleHeight: bigint|null, remainingBlocks: bigint}} Registration status.
+ */
+export const registrationStatus = (chainHeight, activationHeight, depth, warningThreshold) => {
+	const heights = null === activationHeight ? [chainHeight, warningThreshold] : [chainHeight, activationHeight, warningThreshold];
+	if (heights.some(height => 'bigint' !== typeof height || 0n > height))
+		throw new RangeError('iVRF heights and warning threshold must be nonnegative bigints');
+
+	if (!isValidDepth(depth))
+		throw new RangeError(`iVRF tree depth ${depth} out of range`);
+
+	if (null === activationHeight)
+		return { status: 'unregistered', lastEligibleHeight: null, remainingBlocks: 0n };
+
+	const leafCount = iVrfLeafCount(depth);
+	const lastEligibleHeight = activationHeight + leafCount - 1n;
+	const nextHeight = chainHeight + 1n;
+	if (nextHeight < activationHeight)
+		return { status: 'pending', lastEligibleHeight, remainingBlocks: leafCount };
+
+	if (nextHeight > lastEligibleHeight)
+		return { status: 'expired', lastEligibleHeight, remainingBlocks: 0n };
+
+	const remainingBlocks = lastEligibleHeight - chainHeight;
+	const status = remainingBlocks <= warningThreshold ? 'renewal_due' : 'active';
+	return { status, lastEligibleHeight, remainingBlocks };
+};
+
+/**
+ * Reads iVRF renewal status from the REST account supplemental public keys.
+ * @param {bigint} chainHeight Latest accepted block height.
+ * @param {object} supplementalPublicKeys Supplemental public keys from REST.
+ * @param {number} depth Network iVRF tree depth.
+ * @param {bigint} warningThreshold Number of remaining eligible blocks at which to warn.
+ * @returns {object} Current registration status and the scheduled successor, if any.
+ */
+export const accountRegistrationStatus = (chainHeight, supplementalPublicKeys, depth, warningThreshold) => {
+	const { vrf, vrfActivationHeight, nextVrf, nextVrfActivationHeight } = supplementalPublicKeys;
+	const next = nextVrf ? { publicKey: nextVrf.publicKey, activationHeight: BigInt(nextVrfActivationHeight) } : null;
+	const successorIsActive = next && chainHeight >= next.activationHeight - 1n;
+	const scheduled = successorIsActive ? null : next;
+	const current = vrf ? { publicKey: vrf.publicKey, activationHeight: null == vrfActivationHeight ? null : BigInt(vrfActivationHeight) } : null;
+	const active = successorIsActive ? next : current;
+	if (active && null === active.activationHeight)
+		return { status: 'unknown', lastEligibleHeight: null, remainingBlocks: null, active, scheduled, needsRenewal: null };
+
+	const state = registrationStatus(chainHeight, active?.activationHeight ?? null, depth, warningThreshold);
+	return { ...state, active, scheduled, needsRenewal: !scheduled && ['renewal_due', 'expired'].includes(state.status) };
+};
+
 const LEAF_LABEL = utf8ToBytes('catapult-ivrf-leaf');
 
 const indexToLe64 = index => {
@@ -49,8 +108,11 @@ export class iVrfKeyTree {
 	 * @param {number} depth Tree depth (1..IVRF_MAX_TREE_DEPTH).
 	 */
 	constructor(seed, depth) {
-		if (0 === depth || depth > IVRF_MAX_TREE_DEPTH)
+		if (!isValidDepth(depth))
 			throw new RangeError(`iVrf tree depth ${depth} out of range`);
+
+		if (!isHash(seed))
+			throw new RangeError('iVRF seed must contain 32 bytes');
 
 		const leafCount = Number(iVrfLeafCount(depth));
 		const levels = [];
@@ -101,7 +163,7 @@ export class iVrfKeyTree {
 	 * @returns {{ leaf: Uint8Array, path: Array<Uint8Array> }} Proof (path has depth entries).
 	 */
 	prove(index) {
-		if (BigInt(index) >= iVrfLeafCount(this._depth))
+		if (!isValidIndex(index, this._depth))
 			throw new RangeError(`iVrf index ${index} out of range`);
 
 		const path = new Array(this._depth);
@@ -124,8 +186,15 @@ export class iVrfKeyTree {
  * @returns {boolean} true if the proof is valid for the root.
  */
 export const verify = (root, index, proof, depth) => {
-	if (0 === depth || depth > IVRF_MAX_TREE_DEPTH || BigInt(index) >= iVrfLeafCount(depth))
+	if (!isValidDepth(depth) || !isValidIndex(index, depth) || !isHash(root) || !isHash(proof?.leaf) || !Array.isArray(proof.path)
+		|| (proof.path.length !== depth && proof.path.length !== IVRF_MAX_TREE_DEPTH))
 		return false;
+
+	// The SDK produces a compact path; nodes serialize a fixed-width path. Verify only the configured path.
+	for (let level = 0; level < depth; ++level) {
+		if (!isHash(proof.path[level]))
+			return false;
+	}
 
 	let current = proof.leaf;
 	let nodeIndex = index;

@@ -50,7 +50,8 @@ namespace catapult { namespace harvesting {
 
 #undef LOAD_HARVESTING_PROPERTY
 
-		utils::VerifyBagSizeExact(bag, 6);
+		const auto hasNextVrfKey = bag.tryGet({ "harvesting", "harvesterNextVrfPrivateKey" }, config.HarvesterNextVrfPrivateKey);
+		utils::VerifyBagSizeExact(bag, hasNextVrfKey ? 7 : 6);
 		return config;
 	}
 

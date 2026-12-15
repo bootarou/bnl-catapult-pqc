@@ -48,13 +48,18 @@ namespace catapult { namespace harvesting {
 			std::shared_ptr<UnlockedAccountsUpdater> pUnlockedAccountsUpdater;
 		};
 
-		BlockGeneratorAccountDescriptor CreateBlockGeneratorAccountDescriptor(const HarvestingConfiguration& config) {
+		BlockGeneratorAccountDescriptor CreateBlockGeneratorAccountDescriptor(const HarvestingConfiguration& config, uint8_t iVrfTreeDepth) {
 			if (!config.EnableAutoHarvesting)
 				return BlockGeneratorAccountDescriptor();
 
+			std::optional<crypto::VrfKeyPair> nextVrfKeyPair;
+			if (!config.HarvesterNextVrfPrivateKey.empty())
+				nextVrfKeyPair.emplace(crypto::VrfKeyPair::FromString(config.HarvesterNextVrfPrivateKey, iVrfTreeDepth));
+
 			return BlockGeneratorAccountDescriptor(
 					crypto::KeyPair::FromString(config.HarvesterSigningPrivateKey),
-					crypto::VrfKeyPair::FromString(config.HarvesterVrfPrivateKey));
+					crypto::VrfKeyPair::FromString(config.HarvesterVrfPrivateKey, iVrfTreeDepth),
+					std::move(nextVrfKeyPair));
 		}
 
 		std::shared_ptr<UnlockedAccounts> CreateUnlockedAccounts(
@@ -84,7 +89,8 @@ namespace catapult { namespace harvesting {
 				const HarvestingConfiguration& config,
 				const extensions::ServiceState& state,
 				const crypto::KeyPair& encryptionKeyPair) {
-			auto blockGeneratorAccountDescriptor = CreateBlockGeneratorAccountDescriptor(config);
+			auto iVrfTreeDepth = state.config().Blockchain.IVrfTreeDepth;
+			auto blockGeneratorAccountDescriptor = CreateBlockGeneratorAccountDescriptor(config, iVrfTreeDepth);
 			auto harvesterSigningPublicKey = blockGeneratorAccountDescriptor.signingKeyPair().publicKey();
 
 			auto pUnlockedAccounts = CreateUnlockedAccounts(config, state.cache(), std::move(blockGeneratorAccountDescriptor));
@@ -94,7 +100,8 @@ namespace catapult { namespace harvesting {
 					*pUnlockedAccounts,
 					harvesterSigningPublicKey,
 					encryptionKeyPair,
-					config::CatapultDataDirectory(state.config().User.DataDirectory));
+					config::CatapultDataDirectory(state.config().User.DataDirectory),
+					iVrfTreeDepth);
 			pUnlockedAccountsUpdater->load();
 
 			return { pUnlockedAccounts, pUnlockedAccountsUpdater };

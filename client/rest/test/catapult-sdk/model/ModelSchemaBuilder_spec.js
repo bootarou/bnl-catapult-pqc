@@ -145,6 +145,7 @@ describe('model schema builder', () => {
 				'supplementalPublicKey.linked',
 				'supplementalPublicKey.node',
 				'supplementalPublicKey.vrf',
+				'supplementalPublicKey.nextVrf',
 				'supplementalPublicKey.voting',
 
 				'chainInfo.latestFinalizedBlock',
@@ -188,9 +189,8 @@ describe('model schema builder', () => {
 				'verifiableEntity.signature',
 				'verifiableEntity.signerPublicKey',
 
-				'blockHeader.proofGamma',
-				'blockHeader.proofVerificationHash',
-				'blockHeader.proofScalar',
+				'blockHeader.iVrfProofLeaf',
+				'blockHeader.iVrfProofPath',
 				'blockHeader.previousBlockHash',
 				'blockHeader.transactionsHash',
 				'blockHeader.receiptsHash',
@@ -256,6 +256,8 @@ describe('model schema builder', () => {
 				'account.publicKeyHeight',
 				'account.importance',
 				'account.importanceHeight',
+				'supplementalPublicKey.vrfActivationHeight',
+				'supplementalPublicKey.nextVrfActivationHeight',
 				'activityBucket.startHeight',
 				'activityBucket.totalFeesPaid',
 				'activityBucket.rawScore',

@@ -37,9 +37,12 @@ namespace catapult { namespace crypto {
 	// region VrfKeyPairTraits
 
 	void VrfKeyPairTraits::ExtractPublicKeyFromPrivateKey(const PrivateKey& privateKey, PublicKey& publicKey) {
-		// PQC iVRF: the vrf public key is the Merkle tree root derived from the seed at the default depth
+		ExtractPublicKeyFromPrivateKey(privateKey, publicKey, iVrf_Default_Tree_Depth);
+	}
+
+	void VrfKeyPairTraits::ExtractPublicKeyFromPrivateKey(const PrivateKey& privateKey, PublicKey& publicKey, uint8_t depth) {
 		auto seed = iVrfSeed::FromBuffer(privateKey);
-		iVrfKeyTree tree(seed, iVrf_Default_Tree_Depth);
+		iVrfKeyTree tree(seed, depth);
 		publicKey = tree.root().copyTo<VrfPublicKey>();
 	}
 

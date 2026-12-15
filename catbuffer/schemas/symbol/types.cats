@@ -95,12 +95,12 @@ using Hash512 = binary_fixed(64)
 # Symbol currently uses [ML-DSA-44](https://csrc.nist.gov/pubs/fips/204/final) (FIPS 204) public keys.
 using PublicKey = binary_fixed(1312)
 
-# An Ed25519 public key used exclusively for the (pre-quantum) VRF scheme.
+# An iVRF Merkle root used for block generation.
 using VrfPublicKey = binary_fixed(32)
 
-# A PublicKey used for voting during the
+# An ML-DSA-44 public key used for voting during the
 # [finalization process](/concepts/block.html#finalization).
-using VotingPublicKey = binary_fixed(32)
+using VotingPublicKey = binary_fixed(1312)
 
 # A byte array certifying that the signed data has not been modified.
 #

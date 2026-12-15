@@ -31,7 +31,7 @@
 namespace catapult { namespace harvesting {
 
 	namespace {
-		bool AddToUnlocked(UnlockedAccounts& unlockedAccounts, BlockGeneratorAccountDescriptor&& descriptor) {
+		bool AddToUnlocked(UnlockedAccounts& unlockedAccounts, BlockGeneratorAccountDescriptor&& descriptor, bool allowUpdate = false) {
 			auto signingPublicKey = descriptor.signingKeyPair().publicKey();
 			auto addResult = unlockedAccounts.modifier().add(std::move(descriptor));
 			if (UnlockedAccountsAddResult::Success_New == addResult) {
@@ -39,7 +39,7 @@ namespace catapult { namespace harvesting {
 				return true;
 			}
 
-			return false;
+			return allowUpdate && UnlockedAccountsAddResult::Success_Update == addResult;
 		}
 
 		bool RemoveFromUnlocked(UnlockedAccounts& unlockedAccounts, const Key& publicKey) {
@@ -60,12 +60,16 @@ namespace catapult { namespace harvesting {
 					const Key& nodePublicKey,
 					const cache::CatapultCache& cache,
 					UnlockedAccounts& unlockedAccounts,
-					UnlockedAccountsStorage& storage)
+					UnlockedAccountsStorage& storage,
+					const crypto::MlKemKeyPair& kemKeyPair,
+					uint8_t iVrfTreeDepth)
 					: m_signingPublicKey(signingPublicKey)
 					, m_nodePublicKey(nodePublicKey)
 					, m_cache(cache)
 					, m_unlockedAccounts(unlockedAccounts)
 					, m_storage(storage)
+					, m_kemKeyPair(kemKeyPair)
+					, m_iVrfTreeDepth(iVrfTreeDepth)
 					, m_hasAnyRemoval(false)
 			{}
 
@@ -79,7 +83,7 @@ namespace catapult { namespace harvesting {
 				if (HarvestRequestOperation::Add == harvestRequest.Operation)
 					add(harvestRequest, std::move(descriptor));
 				else
-					remove(GetRequestIdentifier(harvestRequest), descriptor.signingKeyPair().publicKey());
+					remove(harvestRequest, descriptor.signingKeyPair().publicKey());
 			}
 
 			size_t pruneUnlockedAccounts() {
@@ -120,22 +124,41 @@ namespace catapult { namespace harvesting {
 
 		private:
 			void add(const HarvestRequest& harvestRequest, BlockGeneratorAccountDescriptor&& descriptor) {
-				if (!isMainAccountEligibleForDelegation(harvestRequest.MainAccountPublicKey, descriptor))
+				const auto extended = HarvestRequest::ExtendedEncryptedPayloadSize() == harvestRequest.EncryptedPayload.Size;
+				if (!isMainAccountEligibleForDelegation(harvestRequest.MainAccountPublicKey, descriptor, extended))
 					return;
 
 				auto harvesterSigningPublicKey = descriptor.signingKeyPair().publicKey();
 				auto requestIdentifier = GetRequestIdentifier(harvestRequest);
-				if (!m_storage.contains(requestIdentifier) && AddToUnlocked(m_unlockedAccounts, std::move(descriptor)))
+				if (!extended && m_storage.containsExtended(harvesterSigningPublicKey))
+					return;
+
+				if (!m_storage.contains(requestIdentifier) && AddToUnlocked(m_unlockedAccounts, std::move(descriptor), extended)) {
 					m_storage.add(requestIdentifier, harvestRequest.EncryptedPayload, harvesterSigningPublicKey);
+					m_hasAnyRemoval |= extended;
+				}
 			}
 
-			void remove(HarvestRequestIdentifier requestIdentifier, const Key& harvesterSigningPublicKey) {
+			void remove(const HarvestRequest& request, const Key& harvesterSigningPublicKey) {
+				const auto requestIdentifier = GetRequestIdentifier(request);
+				const auto hadExtended = m_storage.containsExtended(harvesterSigningPublicKey);
+				const auto isExtended = HarvestRequest::ExtendedEncryptedPayloadSize() == request.EncryptedPayload.Size;
+				if (!m_storage.contains(requestIdentifier) && (hadExtended || isExtended))
+					return;
+
 				RemoveFromUnlocked(m_unlockedAccounts, harvesterSigningPublicKey);
 				m_storage.remove(requestIdentifier);
+				if (hadExtended) {
+					m_storage.findRecent(harvesterSigningPublicKey, m_kemKeyPair, m_iVrfTreeDepth, [&](auto&& descriptor) {
+						return isMainAccountEligibleForDelegation(request.MainAccountPublicKey, descriptor, false)
+								&& AddToUnlocked(m_unlockedAccounts, std::move(descriptor), true);
+					});
+				}
+
 				m_hasAnyRemoval = true;
 			}
 
-			bool isMainAccountEligibleForDelegation(const Key& mainAccountPublicKey, const BlockGeneratorAccountDescriptor& descriptor) {
+			bool isMainAccountEligibleForDelegation(const Key& mainAccountPublicKey, const BlockGeneratorAccountDescriptor& descriptor, bool extended) {
 				auto cacheView = m_cache.createView();
 				auto readOnlyAccountStateCache = cache::ReadOnlyAccountStateCache(cacheView.sub<cache::AccountStateCache>());
 				auto accountStateIter = readOnlyAccountStateCache.find(mainAccountPublicKey);
@@ -144,7 +167,13 @@ namespace catapult { namespace harvesting {
 					return false;
 				}
 
-				return isMainAccountEligibleForDelegation(accountStateIter.get(), descriptor);
+				const auto& accountState = accountStateIter.get();
+				const auto& keys = accountState.SupplementalPublicKeys;
+				if (extended && (!keys.vrf() || Height(0) == keys.nextVrfActivationHeight()
+						|| !descriptor.findVrfKeyPair(keys.vrf().get()) || !descriptor.findVrfKeyPair(keys.nextVrfRoot())))
+					return false;
+
+				return isMainAccountEligibleForDelegation(accountState, descriptor);
 			}
 
 			bool isMainAccountEligibleForDelegation(
@@ -155,7 +184,9 @@ namespace catapult { namespace harvesting {
 					return false;
 				}
 
-				if (GetVrfPublicKey(accountState) != descriptor.vrfKeyPair().publicKey()) {
+				const auto& keys = accountState.SupplementalPublicKeys;
+				if (!descriptor.findVrfKeyPair(GetVrfPublicKey(accountState))
+						&& (Height(0) == keys.nextVrfActivationHeight() || !descriptor.findVrfKeyPair(keys.nextVrfRoot()))) {
 					CATAPULT_LOG(warning) << "rejecting delegation from " << accountState.PublicKey << ": invalid vrf public key";
 					return false;
 				}
@@ -178,6 +209,8 @@ namespace catapult { namespace harvesting {
 			const cache::CatapultCache& m_cache;
 			UnlockedAccounts& m_unlockedAccounts;
 			UnlockedAccountsStorage& m_storage;
+			const crypto::MlKemKeyPair& m_kemKeyPair;
+			uint8_t m_iVrfTreeDepth;
 			bool m_hasAnyRemoval;
 		};
 
@@ -189,13 +222,15 @@ namespace catapult { namespace harvesting {
 			UnlockedAccounts& unlockedAccounts,
 			const Key& signingPublicKey,
 			const crypto::KeyPair& encryptionKeyPair,
-			const config::CatapultDataDirectory& dataDirectory)
+			const config::CatapultDataDirectory& dataDirectory,
+			uint8_t iVrfTreeDepth)
 			: m_cache(cache)
 			, m_unlockedAccounts(unlockedAccounts)
 			, m_signingPublicKey(signingPublicKey)
 			, m_encryptionKeyPair(encryptionKeyPair)
 			, m_kemKeyPair(crypto::MlKemKeyPair::FromPrivate(crypto::PrivateKey::FromBuffer(encryptionKeyPair.privateKey())))
 			, m_dataDirectory(dataDirectory)
+			, m_iVrfTreeDepth(iVrfTreeDepth)
 			, m_harvestersFilename(m_dataDirectory.rootDir().file("harvesters.dat"))
 			, m_unlockedAccountsStorage(m_harvestersFilename)
 	{}
@@ -203,8 +238,8 @@ namespace catapult { namespace harvesting {
 	void UnlockedAccountsUpdater::load() {
 		// load account descriptors
 		m_unlockedAccountsStorage.load(m_kemKeyPair, [&unlockedAccounts = m_unlockedAccounts](auto&& descriptor) {
-			AddToUnlocked(unlockedAccounts, std::move(descriptor));
-		});
+			AddToUnlocked(unlockedAccounts, std::move(descriptor), true);
+		}, m_iVrfTreeDepth);
 	}
 
 	void UnlockedAccountsUpdater::update() {
@@ -214,10 +249,12 @@ namespace catapult { namespace harvesting {
 				m_encryptionKeyPair.publicKey(),
 				m_cache,
 				m_unlockedAccounts,
-				m_unlockedAccountsStorage);
+				m_unlockedAccountsStorage,
+				m_kemKeyPair,
+				m_iVrfTreeDepth);
 
 		auto cacheHeight = m_cache.createView().height();
-		UnlockedFileQueueConsumer(m_dataDirectory.dir("transfer_message"), cacheHeight, m_kemKeyPair, std::ref(processor));
+		UnlockedFileQueueConsumer(m_dataDirectory.dir("transfer_message"), cacheHeight, m_kemKeyPair, std::ref(processor), m_iVrfTreeDepth);
 
 		// 2. prune accounts that are not eligible to harvest the next block
 		auto numPrunedAccounts = processor.pruneUnlockedAccounts();

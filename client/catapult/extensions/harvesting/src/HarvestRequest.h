@@ -58,6 +58,9 @@ namespace catapult { namespace harvesting {
 
 		/// Gets the encrypted payload size.
 		static size_t EncryptedPayloadSize();
+
+		/// Returns the encrypted size when the request contains a second iVRF secret.
+		static size_t ExtendedEncryptedPayloadSize();
 	};
 
 	/// Gets a unique identifier for \a request.

@@ -50,5 +50,13 @@ export default {
 			linkedPublicKey: ModelType.binary,
 			linkAction: ModelType.uint8
 		});
+
+		builder.addTransactionSupport(models.TransactionType.VRF_KEY_RESERVATION, {
+			nextRoot: ModelType.binary,
+			previousRoot: ModelType.binary,
+			previousActivationHeight: ModelType.uint64,
+			previousNextRoot: ModelType.binary,
+			previousNextActivationHeight: ModelType.uint64
+		});
 	}
 };

@@ -35,12 +35,13 @@ describe('account link plugin', () => {
 			const modelSchema = builder.build();
 
 			// Assert:
-			expect(Object.keys(modelSchema).length).to.equal(numDefaultKeys + 4);
+			expect(Object.keys(modelSchema).length).to.equal(numDefaultKeys + 5);
 			expect(modelSchema).to.contain.all.keys([
 				'TransactionType.ACCOUNT_KEY_LINK',
 				'TransactionType.NODE_KEY_LINK',
 				'TransactionType.VOTING_KEY_LINK',
-				'TransactionType.VRF_KEY_LINK'
+				'TransactionType.VRF_KEY_LINK',
+				'TransactionType.VRF_KEY_RESERVATION'
 			]);
 
 			// - TransactionType.ACCOUNT_KEY_LINK
@@ -62,6 +63,12 @@ describe('account link plugin', () => {
 			const vrfKeyLinkSchema = modelSchema['TransactionType.VRF_KEY_LINK'];
 			expect(Object.keys(vrfKeyLinkSchema).length).to.equal(Object.keys(modelSchema.transaction).length + 2);
 			expect(vrfKeyLinkSchema).to.contain.all.keys(['linkedPublicKey', 'linkAction']);
+
+			const reservationSchema = modelSchema['TransactionType.VRF_KEY_RESERVATION'];
+			expect(Object.keys(reservationSchema).length).to.equal(Object.keys(modelSchema.transaction).length + 5);
+			expect(reservationSchema).to.contain.all.keys([
+				'nextRoot', 'previousRoot', 'previousActivationHeight', 'previousNextRoot', 'previousNextActivationHeight'
+			]);
 		});
 	});
 });

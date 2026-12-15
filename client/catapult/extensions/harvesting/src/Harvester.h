@@ -60,7 +60,7 @@ namespace catapult { namespace harvesting {
 		std::unique_ptr<model::Block> harvest(const model::BlockElement& lastBlockElement, Timestamp timestamp);
 
 	private:
-		const std::shared_ptr<crypto::iVrfKeyTree>& getOrBuildiVrfTree(const BlockGeneratorAccountDescriptor& descriptor, uint8_t depth);
+		const std::shared_ptr<crypto::iVrfKeyTree>& getOrBuildiVrfTree(const crypto::VrfKeyPair& keyPair, uint8_t depth);
 
 	private:
 		const cache::CatapultCache& m_cache;

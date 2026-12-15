@@ -43,8 +43,19 @@ namespace catapult { namespace mongo { namespace mappers {
 					<< "linkedPublicKey" << ToBinary(transaction.LinkedPublicKey)
 					<< "linkAction" << utils::to_underlying_type(transaction.LinkAction);
 		}
+
+		template<typename TTransaction>
+		void StreamVrfReservation(bson_stream::document& builder, const TTransaction& transaction) {
+			builder
+					<< "nextRoot" << ToBinary(transaction.NextRoot)
+					<< "previousRoot" << ToBinary(transaction.PreviousRoot)
+					<< "previousActivationHeight" << ToInt64(transaction.PreviousActivationHeight)
+					<< "previousNextRoot" << ToBinary(transaction.PreviousNextRoot)
+					<< "previousNextActivationHeight" << ToInt64(transaction.PreviousNextActivationHeight);
+		}
 	}
 
 	DEFINE_MONGO_TRANSACTION_PLUGIN_FACTORY(VotingKeyLink, StreamVotingTransaction)
 	DEFINE_MONGO_TRANSACTION_PLUGIN_FACTORY(VrfKeyLink, StreamVrfTransaction)
+	DEFINE_MONGO_TRANSACTION_PLUGIN_FACTORY(VrfKeyReservation, StreamVrfReservation)
 }}}

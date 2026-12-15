@@ -32,5 +32,23 @@ namespace catapult { namespace model {
 
 	DEFINE_EMBEDDABLE_TRANSACTION(VrfKeyLink)
 
+	/// Binary layout shared by standalone and embedded iVRF reservations.
+	template<typename THeader>
+	struct VrfKeyReservationTransactionBody : public THeader {
+		DEFINE_TRANSACTION_CONSTANTS(Entity_Type_Vrf_Key_Reservation, 1)
+
+		VrfPublicKey NextRoot;
+		VrfPublicKey PreviousRoot;
+		Height PreviousActivationHeight;
+		VrfPublicKey PreviousNextRoot;
+		Height PreviousNextActivationHeight;
+
+		static constexpr uint64_t CalculateRealSize(const VrfKeyReservationTransactionBody&) noexcept {
+			return sizeof(VrfKeyReservationTransactionBody);
+		}
+	};
+
+	DEFINE_EMBEDDABLE_TRANSACTION(VrfKeyReservation)
+
 #pragma pack(pop)
 }}

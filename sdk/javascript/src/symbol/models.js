@@ -731,6 +731,8 @@ export class TransactionType {
 
 	static VRF_KEY_LINK = new TransactionType(16963);
 
+	static VRF_KEY_RESERVATION = new TransactionType(17219);
+
 	static HASH_LOCK = new TransactionType(16712);
 
 	static SECRET_LOCK = new TransactionType(16722);
@@ -775,15 +777,15 @@ export class TransactionType {
 
 	static valueToKey(value) {
 		const values = [
-			16716, 16972, 16705, 16961, 16707, 16963, 16712, 16722, 16978, 16708, 16964, 17220, 16717, 16973, 17229, 16725, 16974, 17230,
-			16718, 16720, 16976, 17232, 16977, 16721, 16724
+			16716, 16972, 16705, 16961, 16707, 16963, 17219, 16712, 16722, 16978, 16708, 16964, 17220, 16717, 16973, 17229, 16725, 16974,
+			17230, 16718, 16720, 16976, 17232, 16977, 16721, 16724
 		];
 		const keys = [
-			'ACCOUNT_KEY_LINK', 'NODE_KEY_LINK', 'AGGREGATE_COMPLETE', 'AGGREGATE_BONDED', 'VOTING_KEY_LINK', 'VRF_KEY_LINK', 'HASH_LOCK',
-			'SECRET_LOCK', 'SECRET_PROOF', 'ACCOUNT_METADATA', 'MOSAIC_METADATA', 'NAMESPACE_METADATA', 'MOSAIC_DEFINITION',
-			'MOSAIC_SUPPLY_CHANGE', 'MOSAIC_SUPPLY_REVOCATION', 'MULTISIG_ACCOUNT_MODIFICATION', 'ADDRESS_ALIAS', 'MOSAIC_ALIAS',
-			'NAMESPACE_REGISTRATION', 'ACCOUNT_ADDRESS_RESTRICTION', 'ACCOUNT_MOSAIC_RESTRICTION', 'ACCOUNT_OPERATION_RESTRICTION',
-			'MOSAIC_ADDRESS_RESTRICTION', 'MOSAIC_GLOBAL_RESTRICTION', 'TRANSFER'
+			'ACCOUNT_KEY_LINK', 'NODE_KEY_LINK', 'AGGREGATE_COMPLETE', 'AGGREGATE_BONDED', 'VOTING_KEY_LINK', 'VRF_KEY_LINK',
+			'VRF_KEY_RESERVATION', 'HASH_LOCK', 'SECRET_LOCK', 'SECRET_PROOF', 'ACCOUNT_METADATA', 'MOSAIC_METADATA', 'NAMESPACE_METADATA',
+			'MOSAIC_DEFINITION', 'MOSAIC_SUPPLY_CHANGE', 'MOSAIC_SUPPLY_REVOCATION', 'MULTISIG_ACCOUNT_MODIFICATION', 'ADDRESS_ALIAS',
+			'MOSAIC_ALIAS', 'NAMESPACE_REGISTRATION', 'ACCOUNT_ADDRESS_RESTRICTION', 'ACCOUNT_MOSAIC_RESTRICTION',
+			'ACCOUNT_OPERATION_RESTRICTION', 'MOSAIC_ADDRESS_RESTRICTION', 'MOSAIC_GLOBAL_RESTRICTION', 'TRANSFER'
 		];
 
 		const index = values.indexOf(value);
@@ -6085,6 +6087,288 @@ export class EmbeddedVrfKeyLinkTransactionV1 extends EmbeddedTransaction {
 	}
 }
 
+export class EmbeddedVrfKeyReservationTransactionV1 extends EmbeddedTransaction {
+	static TRANSACTION_VERSION = 1;
+
+	static TRANSACTION_TYPE = TransactionType.VRF_KEY_RESERVATION;
+
+	static TYPE_HINTS = {
+		...EmbeddedTransaction.TYPE_HINTS,
+		nextRoot: 'pod:VrfPublicKey',
+		previousRoot: 'pod:VrfPublicKey',
+		previousActivationHeight: 'pod:Height',
+		previousNextRoot: 'pod:VrfPublicKey',
+		previousNextActivationHeight: 'pod:Height'
+	};
+
+	constructor() {
+		super();
+		this._version = EmbeddedVrfKeyReservationTransactionV1.TRANSACTION_VERSION;
+		this._type = EmbeddedVrfKeyReservationTransactionV1.TRANSACTION_TYPE;
+		this._nextRoot = new VrfPublicKey();
+		this._previousRoot = new VrfPublicKey();
+		this._previousActivationHeight = new Height();
+		this._previousNextRoot = new VrfPublicKey();
+		this._previousNextActivationHeight = new Height();
+	}
+
+	sort() {
+	}
+
+	get nextRoot() {
+		return this._nextRoot;
+	}
+
+	set nextRoot(value) {
+		this._nextRoot = value;
+	}
+
+	get previousRoot() {
+		return this._previousRoot;
+	}
+
+	set previousRoot(value) {
+		this._previousRoot = value;
+	}
+
+	get previousActivationHeight() {
+		return this._previousActivationHeight;
+	}
+
+	set previousActivationHeight(value) {
+		this._previousActivationHeight = value;
+	}
+
+	get previousNextRoot() {
+		return this._previousNextRoot;
+	}
+
+	set previousNextRoot(value) {
+		this._previousNextRoot = value;
+	}
+
+	get previousNextActivationHeight() {
+		return this._previousNextActivationHeight;
+	}
+
+	set previousNextActivationHeight(value) {
+		this._previousNextActivationHeight = value;
+	}
+
+	get size() {
+		let size = 0;
+		size += super.size;
+		size += this.nextRoot.size;
+		size += this.previousRoot.size;
+		size += this.previousActivationHeight.size;
+		size += this.previousNextRoot.size;
+		size += this.previousNextActivationHeight.size;
+		return size;
+	}
+
+	static deserialize(payload) {
+		const view = new BufferView(payload);
+		const instance = new EmbeddedVrfKeyReservationTransactionV1();
+
+		EmbeddedTransaction._deserialize(view, instance);
+		const nextRoot = VrfPublicKey.deserialize(view.buffer);
+		view.shiftRight(nextRoot.size);
+		const previousRoot = VrfPublicKey.deserialize(view.buffer);
+		view.shiftRight(previousRoot.size);
+		const previousActivationHeight = Height.deserializeAligned(view.buffer);
+		view.shiftRight(previousActivationHeight.size);
+		const previousNextRoot = VrfPublicKey.deserialize(view.buffer);
+		view.shiftRight(previousNextRoot.size);
+		const previousNextActivationHeight = Height.deserializeAligned(view.buffer);
+		view.shiftRight(previousNextActivationHeight.size);
+
+		instance._nextRoot = nextRoot;
+		instance._previousRoot = previousRoot;
+		instance._previousActivationHeight = previousActivationHeight;
+		instance._previousNextRoot = previousNextRoot;
+		instance._previousNextActivationHeight = previousNextActivationHeight;
+		return instance;
+	}
+
+	serialize() {
+		const buffer = new Writer(this.size);
+		super._serialize(buffer);
+		buffer.write(this._nextRoot.serialize());
+		buffer.write(this._previousRoot.serialize());
+		buffer.write(this._previousActivationHeight.serialize());
+		buffer.write(this._previousNextRoot.serialize());
+		buffer.write(this._previousNextActivationHeight.serialize());
+		return buffer.storage;
+	}
+
+	toString() {
+		let result = '(';
+		result += super.toString();
+		result += `nextRoot: ${this._nextRoot.toString()}, `;
+		result += `previousRoot: ${this._previousRoot.toString()}, `;
+		result += `previousActivationHeight: ${this._previousActivationHeight.toString()}, `;
+		result += `previousNextRoot: ${this._previousNextRoot.toString()}, `;
+		result += `previousNextActivationHeight: ${this._previousNextActivationHeight.toString()}, `;
+		result += ')';
+		return result;
+	}
+
+	/**
+	 * @returns {object} JSON-safe representation of this object.
+	 */
+	toJson() {
+		const result = {};
+		Object.assign(result, super.toJson());
+		result.nextRoot = this._nextRoot.toJson();
+		result.previousRoot = this._previousRoot.toJson();
+		result.previousActivationHeight = this._previousActivationHeight.toJson();
+		result.previousNextRoot = this._previousNextRoot.toJson();
+		result.previousNextActivationHeight = this._previousNextActivationHeight.toJson();
+		return result;
+	}
+}
+
+export class VrfKeyReservationTransactionV1 extends Transaction {
+	static TRANSACTION_VERSION = 1;
+
+	static TRANSACTION_TYPE = TransactionType.VRF_KEY_RESERVATION;
+
+	static TYPE_HINTS = {
+		...Transaction.TYPE_HINTS,
+		nextRoot: 'pod:VrfPublicKey',
+		previousRoot: 'pod:VrfPublicKey',
+		previousActivationHeight: 'pod:Height',
+		previousNextRoot: 'pod:VrfPublicKey',
+		previousNextActivationHeight: 'pod:Height'
+	};
+
+	constructor() {
+		super();
+		this._version = VrfKeyReservationTransactionV1.TRANSACTION_VERSION;
+		this._type = VrfKeyReservationTransactionV1.TRANSACTION_TYPE;
+		this._nextRoot = new VrfPublicKey();
+		this._previousRoot = new VrfPublicKey();
+		this._previousActivationHeight = new Height();
+		this._previousNextRoot = new VrfPublicKey();
+		this._previousNextActivationHeight = new Height();
+	}
+
+	sort() {
+	}
+
+	get nextRoot() {
+		return this._nextRoot;
+	}
+
+	set nextRoot(value) {
+		this._nextRoot = value;
+	}
+
+	get previousRoot() {
+		return this._previousRoot;
+	}
+
+	set previousRoot(value) {
+		this._previousRoot = value;
+	}
+
+	get previousActivationHeight() {
+		return this._previousActivationHeight;
+	}
+
+	set previousActivationHeight(value) {
+		this._previousActivationHeight = value;
+	}
+
+	get previousNextRoot() {
+		return this._previousNextRoot;
+	}
+
+	set previousNextRoot(value) {
+		this._previousNextRoot = value;
+	}
+
+	get previousNextActivationHeight() {
+		return this._previousNextActivationHeight;
+	}
+
+	set previousNextActivationHeight(value) {
+		this._previousNextActivationHeight = value;
+	}
+
+	get size() {
+		let size = 0;
+		size += super.size;
+		size += this.nextRoot.size;
+		size += this.previousRoot.size;
+		size += this.previousActivationHeight.size;
+		size += this.previousNextRoot.size;
+		size += this.previousNextActivationHeight.size;
+		return size;
+	}
+
+	static deserialize(payload) {
+		const view = new BufferView(payload);
+		const instance = new VrfKeyReservationTransactionV1();
+
+		Transaction._deserialize(view, instance);
+		const nextRoot = VrfPublicKey.deserialize(view.buffer);
+		view.shiftRight(nextRoot.size);
+		const previousRoot = VrfPublicKey.deserialize(view.buffer);
+		view.shiftRight(previousRoot.size);
+		const previousActivationHeight = Height.deserializeAligned(view.buffer);
+		view.shiftRight(previousActivationHeight.size);
+		const previousNextRoot = VrfPublicKey.deserialize(view.buffer);
+		view.shiftRight(previousNextRoot.size);
+		const previousNextActivationHeight = Height.deserializeAligned(view.buffer);
+		view.shiftRight(previousNextActivationHeight.size);
+
+		instance._nextRoot = nextRoot;
+		instance._previousRoot = previousRoot;
+		instance._previousActivationHeight = previousActivationHeight;
+		instance._previousNextRoot = previousNextRoot;
+		instance._previousNextActivationHeight = previousNextActivationHeight;
+		return instance;
+	}
+
+	serialize() {
+		const buffer = new Writer(this.size);
+		super._serialize(buffer);
+		buffer.write(this._nextRoot.serialize());
+		buffer.write(this._previousRoot.serialize());
+		buffer.write(this._previousActivationHeight.serialize());
+		buffer.write(this._previousNextRoot.serialize());
+		buffer.write(this._previousNextActivationHeight.serialize());
+		return buffer.storage;
+	}
+
+	toString() {
+		let result = '(';
+		result += super.toString();
+		result += `nextRoot: ${this._nextRoot.toString()}, `;
+		result += `previousRoot: ${this._previousRoot.toString()}, `;
+		result += `previousActivationHeight: ${this._previousActivationHeight.toString()}, `;
+		result += `previousNextRoot: ${this._previousNextRoot.toString()}, `;
+		result += `previousNextActivationHeight: ${this._previousNextActivationHeight.toString()}, `;
+		result += ')';
+		return result;
+	}
+
+	/**
+	 * @returns {object} JSON-safe representation of this object.
+	 */
+	toJson() {
+		const result = {};
+		Object.assign(result, super.toJson());
+		result.nextRoot = this._nextRoot.toJson();
+		result.previousRoot = this._previousRoot.toJson();
+		result.previousActivationHeight = this._previousActivationHeight.toJson();
+		result.previousNextRoot = this._previousNextRoot.toJson();
+		result.previousNextActivationHeight = this._previousNextActivationHeight.toJson();
+		return result;
+	}
+}
+
 export class HashLockTransactionV1 extends Transaction {
 	static TRANSACTION_VERSION = 1;
 
@@ -11365,6 +11649,7 @@ export class TransactionFactory {
 		mapping.set(TransactionFactory.toKey([AggregateBondedTransactionV3.TRANSACTION_TYPE.value, AggregateBondedTransactionV3.TRANSACTION_VERSION]), AggregateBondedTransactionV3);
 		mapping.set(TransactionFactory.toKey([VotingKeyLinkTransactionV1.TRANSACTION_TYPE.value, VotingKeyLinkTransactionV1.TRANSACTION_VERSION]), VotingKeyLinkTransactionV1);
 		mapping.set(TransactionFactory.toKey([VrfKeyLinkTransactionV1.TRANSACTION_TYPE.value, VrfKeyLinkTransactionV1.TRANSACTION_VERSION]), VrfKeyLinkTransactionV1);
+		mapping.set(TransactionFactory.toKey([VrfKeyReservationTransactionV1.TRANSACTION_TYPE.value, VrfKeyReservationTransactionV1.TRANSACTION_VERSION]), VrfKeyReservationTransactionV1);
 		mapping.set(TransactionFactory.toKey([HashLockTransactionV1.TRANSACTION_TYPE.value, HashLockTransactionV1.TRANSACTION_VERSION]), HashLockTransactionV1);
 		mapping.set(TransactionFactory.toKey([SecretLockTransactionV1.TRANSACTION_TYPE.value, SecretLockTransactionV1.TRANSACTION_VERSION]), SecretLockTransactionV1);
 		mapping.set(TransactionFactory.toKey([SecretProofTransactionV1.TRANSACTION_TYPE.value, SecretProofTransactionV1.TRANSACTION_VERSION]), SecretProofTransactionV1);
@@ -11401,6 +11686,7 @@ export class TransactionFactory {
 			aggregate_bonded_transaction_v3: AggregateBondedTransactionV3,
 			voting_key_link_transaction_v1: VotingKeyLinkTransactionV1,
 			vrf_key_link_transaction_v1: VrfKeyLinkTransactionV1,
+			vrf_key_reservation_transaction_v1: VrfKeyReservationTransactionV1,
 			hash_lock_transaction_v1: HashLockTransactionV1,
 			secret_lock_transaction_v1: SecretLockTransactionV1,
 			secret_proof_transaction_v1: SecretProofTransactionV1,
@@ -11448,6 +11734,7 @@ export class EmbeddedTransactionFactory {
 		mapping.set(EmbeddedTransactionFactory.toKey([EmbeddedNodeKeyLinkTransactionV1.TRANSACTION_TYPE.value, EmbeddedNodeKeyLinkTransactionV1.TRANSACTION_VERSION]), EmbeddedNodeKeyLinkTransactionV1);
 		mapping.set(EmbeddedTransactionFactory.toKey([EmbeddedVotingKeyLinkTransactionV1.TRANSACTION_TYPE.value, EmbeddedVotingKeyLinkTransactionV1.TRANSACTION_VERSION]), EmbeddedVotingKeyLinkTransactionV1);
 		mapping.set(EmbeddedTransactionFactory.toKey([EmbeddedVrfKeyLinkTransactionV1.TRANSACTION_TYPE.value, EmbeddedVrfKeyLinkTransactionV1.TRANSACTION_VERSION]), EmbeddedVrfKeyLinkTransactionV1);
+		mapping.set(EmbeddedTransactionFactory.toKey([EmbeddedVrfKeyReservationTransactionV1.TRANSACTION_TYPE.value, EmbeddedVrfKeyReservationTransactionV1.TRANSACTION_VERSION]), EmbeddedVrfKeyReservationTransactionV1);
 		mapping.set(EmbeddedTransactionFactory.toKey([EmbeddedHashLockTransactionV1.TRANSACTION_TYPE.value, EmbeddedHashLockTransactionV1.TRANSACTION_VERSION]), EmbeddedHashLockTransactionV1);
 		mapping.set(EmbeddedTransactionFactory.toKey([EmbeddedSecretLockTransactionV1.TRANSACTION_TYPE.value, EmbeddedSecretLockTransactionV1.TRANSACTION_VERSION]), EmbeddedSecretLockTransactionV1);
 		mapping.set(EmbeddedTransactionFactory.toKey([EmbeddedSecretProofTransactionV1.TRANSACTION_TYPE.value, EmbeddedSecretProofTransactionV1.TRANSACTION_VERSION]), EmbeddedSecretProofTransactionV1);
@@ -11478,6 +11765,7 @@ export class EmbeddedTransactionFactory {
 			node_key_link_transaction_v1: EmbeddedNodeKeyLinkTransactionV1,
 			voting_key_link_transaction_v1: EmbeddedVotingKeyLinkTransactionV1,
 			vrf_key_link_transaction_v1: EmbeddedVrfKeyLinkTransactionV1,
+			vrf_key_reservation_transaction_v1: EmbeddedVrfKeyReservationTransactionV1,
 			hash_lock_transaction_v1: EmbeddedHashLockTransactionV1,
 			secret_lock_transaction_v1: EmbeddedSecretLockTransactionV1,
 			secret_proof_transaction_v1: EmbeddedSecretProofTransactionV1,

@@ -21,6 +21,7 @@
 
 #pragma once
 #include <string>
+#include <utility>
 
 namespace catapult { namespace crypto {
 
@@ -36,19 +37,22 @@ namespace catapult { namespace crypto {
 		using PrivateKey = typename TTraits::PrivateKey;
 
 	private:
-		explicit BasicKeyPair(PrivateKey&& privateKey) : m_privateKey(std::move(privateKey)) {
-			TTraits::ExtractPublicKeyFromPrivateKey(m_privateKey, m_publicKey);
+		template<typename... TArgs>
+		explicit BasicKeyPair(PrivateKey&& privateKey, TArgs&&... args) : m_privateKey(std::move(privateKey)) {
+			TTraits::ExtractPublicKeyFromPrivateKey(m_privateKey, m_publicKey, std::forward<TArgs>(args)...);
 		}
 
 	public:
 		/// Creates a key pair from \a privateKey.
-		static auto FromPrivate(PrivateKey&& privateKey) {
-			return BasicKeyPair(std::move(privateKey));
+		template<typename... TArgs>
+		static auto FromPrivate(PrivateKey&& privateKey, TArgs&&... args) {
+			return BasicKeyPair(std::move(privateKey), std::forward<TArgs>(args)...);
 		}
 
 		/// Creates a key pair from \a privateKey string.
-		static auto FromString(const std::string& privateKey) {
-			return FromPrivate(PrivateKey::FromString(privateKey));
+		template<typename... TArgs>
+		static auto FromString(const std::string& privateKey, TArgs&&... args) {
+			return FromPrivate(PrivateKey::FromString(privateKey), std::forward<TArgs>(args)...);
 		}
 
 	public:

@@ -31,6 +31,7 @@
 #include "catapult/cache_core/AccountStateCacheSubCachePlugin.h"
 #include "catapult/cache_core/BlockStatisticCacheStorage.h"
 #include "catapult/cache_core/BlockStatisticCacheSubCachePlugin.h"
+#include "catapult/crypto/iVrf.h"
 #include "catapult/keylink/KeyLinkObserver.h"
 #include "catapult/keylink/KeyLinkValidator.h"
 #include "catapult/keylink/MultiKeyLinkObserver.h"
@@ -38,6 +39,9 @@
 #include "catapult/model/BlockchainConfiguration.h"
 #include "catapult/plugins/CacheHandlers.h"
 #include "catapult/plugins/PluginManager.h"
+#include "catapult/validators/ValidatorContext.h"
+#include <algorithm>
+#include <limits>
 
 namespace catapult { namespace plugins {
 
@@ -140,12 +144,83 @@ namespace catapult { namespace plugins {
 
 			manager.addStatefulValidatorHook([](auto& builder) {
 				builder.add(keylink::CreateKeyLinkValidator<model::VrfKeyLinkNotification, VrfKeyAccessor>("Vrf"));
+				using Guard = validators::stateful::FunctionalNotificationValidatorT<model::VrfKeyLinkNotification>;
+				builder.template add<model::VrfKeyLinkNotification>(std::make_unique<Guard>("VrfReservedKeyLinkValidator", [](const auto& notification, const auto& context) {
+					const auto& cache = context.Cache.template sub<cache::AccountStateCache>();
+					const auto iter = cache.find(notification.MainAccountPublicKey);
+					return iter.tryGet() && Height(0) != iter.get().SupplementalPublicKeys.nextVrfActivationHeight()
+							? validators::Failure_Core_Invalid_Vrf_Reservation
+							: validators::ValidationResult::Success;
+				}));
 			});
 
 			manager.addObserverHook([iVrfActivationDelay](auto& builder) {
 				builder.add(keylink::CreateKeyLinkObserver<model::VrfKeyLinkNotification, VrfKeyAccessor>("Vrf"));
 				// record the iVRF registration activation height alongside the linked root
 				builder.add(observers::CreateVrfRegistrationHeightObserver(iVrfActivationDelay));
+			});
+		}
+
+		void RegisterVrfReservationTransaction(PluginManager& manager) {
+			using Notification = model::VrfKeyReservationNotification;
+			const auto depth = manager.config().IVrfTreeDepth;
+			const auto delay = manager.config().IVrfActivationDelay;
+			manager.addTransactionSupport(CreateVrfKeyReservationTransactionPlugin());
+
+			manager.addStatefulValidatorHook([depth, delay](auto& builder) {
+				using Validator = validators::stateful::FunctionalNotificationValidatorT<Notification>;
+				builder.template add<Notification>(std::make_unique<Validator>("VrfKeyReservationValidator", [depth, delay](const auto& notification, const auto& context) {
+					const auto failure = validators::Failure_Core_Invalid_Vrf_Reservation;
+					const auto& cache = context.Cache.template sub<cache::AccountStateCache>();
+					const auto iter = cache.find(notification.Signer);
+					if (!iter.tryGet() || state::IsRemote(iter.get().AccountType))
+						return failure;
+
+					const auto& keys = iter.get().SupplementalPublicKeys;
+					if (!keys.vrf() || keys.vrf().get() != notification.PreviousRoot
+							|| keys.vrfRegistrationHeight() != notification.PreviousActivationHeight
+							|| keys.nextVrfRoot() != notification.PreviousNextRoot
+							|| keys.nextVrfActivationHeight() != notification.PreviousNextActivationHeight
+							|| keys.nextVrfActivationHeight() > context.Height
+							|| VrfPublicKey() == notification.NextRoot || notification.NextRoot == notification.PreviousRoot
+							|| notification.NextRoot == notification.PreviousNextRoot)
+						return failure;
+
+					const auto activation = keys.vrfRegistrationAt(context.Height).second;
+					if (!crypto::iVrfIsActiveAt(activation, context.Height, depth))
+						return failure;
+
+					const auto count = crypto::iVrfLeafCount(depth);
+					if (activation.unwrap() > std::numeric_limits<uint64_t>::max() - count
+							|| count - (context.Height - activation).unwrap() < std::max<uint64_t>(1, delay))
+						return failure;
+
+					return validators::ValidationResult::Success;
+				}));
+			});
+
+			manager.addObserverHook([depth](auto& builder) {
+				using Observer = observers::FunctionalNotificationObserverT<Notification>;
+				builder.template add<Notification>(std::make_unique<Observer>("VrfKeyReservationObserver", [depth](const auto& notification, auto& context) {
+					auto& cache = context.Cache.template sub<cache::AccountStateCache>();
+					auto iter = cache.find(notification.Signer);
+					auto& keys = iter.get().SupplementalPublicKeys;
+					if (observers::NotifyMode::Rollback == context.Mode) {
+						keys.vrf().unset();
+						keys.vrf().set(notification.PreviousRoot);
+						keys.setVrfRegistrationHeight(notification.PreviousActivationHeight);
+						keys.setNextVrfRegistration(notification.PreviousNextRoot, notification.PreviousNextActivationHeight);
+						return;
+					}
+
+					if (Height(0) != notification.PreviousNextActivationHeight) {
+						keys.vrf().unset();
+						keys.vrf().set(notification.PreviousNextRoot);
+						keys.setVrfRegistrationHeight(notification.PreviousNextActivationHeight);
+					}
+					const auto activation = Height(keys.vrfRegistrationHeight().unwrap() + crypto::iVrfLeafCount(depth));
+					keys.setNextVrfRegistration(notification.NextRoot, activation);
+				}));
 			});
 		}
 
@@ -243,6 +318,7 @@ namespace catapult { namespace plugins {
 		});
 
 		RegisterVrfKeyLinkTransaction(manager);
+		RegisterVrfReservationTransaction(manager);
 		RegisterVotingKeyLinkTransaction(manager);
 	}
 }}

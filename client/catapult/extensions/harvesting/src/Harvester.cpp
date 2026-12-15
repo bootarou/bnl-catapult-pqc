@@ -91,13 +91,13 @@ namespace catapult { namespace harvesting {
 	{}
 
 	const std::shared_ptr<crypto::iVrfKeyTree>& Harvester::getOrBuildiVrfTree(
-			const BlockGeneratorAccountDescriptor& descriptor,
+			const crypto::VrfKeyPair& keyPair,
 			uint8_t depth) {
-		const auto& vrfPublicKey = descriptor.vrfKeyPair().publicKey();
+		const auto& vrfPublicKey = keyPair.publicKey();
 		auto iter = m_iVrfTreeCache.find(vrfPublicKey);
 		if (m_iVrfTreeCache.end() == iter) {
 			// the iVRF seed is the vrf private key; the tree root is the registrable public value
-			auto seed = crypto::iVrfSeed::FromBuffer(descriptor.vrfKeyPair().privateKey());
+			auto seed = crypto::iVrfSeed::FromBuffer(keyPair.privateKey());
 			iter = m_iVrfTreeCache.emplace(vrfPublicKey, std::make_shared<crypto::iVrfKeyTree>(seed, depth)).first;
 		}
 
@@ -167,28 +167,28 @@ namespace catapult { namespace harvesting {
 
 			// resolve the iVRF registration (root + activation height) of the (forwarded) harvesting account
 			Height activationHeight;
-			bool hasRegistration = false;
+			VrfPublicKey root;
 			{
 				auto accountStateView = accountStateCache.createView();
 				cache::ReadOnlyAccountStateCache readOnlyCache(*accountStateView);
 				auto accountStateIter = readOnlyCache.find(hitContext.Signer);
 				if (accountStateIter.tryGet()) {
 					cache::ProcessForwardedAccountState(readOnlyCache, accountStateIter.get().Address,
-							[&activationHeight, &hasRegistration](const auto& forwardedAccountState) {
-						activationHeight = forwardedAccountState.SupplementalPublicKeys.vrfRegistrationHeight();
-						hasRegistration = static_cast<bool>(forwardedAccountState.SupplementalPublicKeys.vrf());
+							[&activationHeight, &root, blockHeight = context.Height](const auto& forwardedAccountState) {
+						const auto [selectedRoot, selectedHeight] = forwardedAccountState.SupplementalPublicKeys.vrfRegistrationAt(blockHeight);
+						root = selectedRoot;
+						activationHeight = selectedHeight;
 					});
 				}
 			}
 
-			if (!hasRegistration || context.Height < activationHeight)
+			const auto* pVrfKeyPair = descriptor.findVrfKeyPair(root);
+			if (VrfPublicKey() == root || !pVrfKeyPair
+					|| !crypto::iVrfIsActiveAt(activationHeight, context.Height, iVrfTreeDepth))
 				return true;
 
 			auto leafIndex = (context.Height - activationHeight).unwrap();
-			if (leafIndex >= crypto::iVrfLeafCount(iVrfTreeDepth))
-				return true;
-
-			const auto& pTree = this->getOrBuildiVrfTree(descriptor, iVrfTreeDepth);
+			const auto& pTree = this->getOrBuildiVrfTree(*pVrfKeyPair, iVrfTreeDepth);
 			iVrfProof = pTree->prove(leafIndex);
 			hitContext.GenerationHash = crypto::iVrfGenerationHash(
 					iVrfProof,

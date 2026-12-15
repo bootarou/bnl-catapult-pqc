@@ -53,6 +53,20 @@ namespace catapult { namespace harvesting {
 		EXPECT_EQ(vrfKeyPair.publicKey(), descriptor.vrfKeyPair().publicKey());
 	}
 
+	TEST(TEST_CLASS, FindsBothConfiguredVrfRoots) {
+		auto first = crypto::VrfKeyPair::FromPrivate(crypto::PrivateKey(), 5);
+		auto next = crypto::VrfKeyPair::FromString(std::string(64, '1'), 5);
+		const auto firstRoot = first.publicKey();
+		const auto nextRoot = next.publicKey();
+		BlockGeneratorAccountDescriptor descriptor(test::GenerateKeyPair(), std::move(first), std::move(next));
+
+		EXPECT_EQ(&descriptor.vrfKeyPair(), descriptor.findVrfKeyPair(firstRoot));
+		const auto* pNext = descriptor.findVrfKeyPair(nextRoot);
+		ASSERT_TRUE(!!pNext);
+		EXPECT_EQ(nextRoot, pNext->publicKey());
+		EXPECT_FALSE(!!descriptor.findVrfKeyPair(VrfPublicKey()));
+	}
+
 	namespace {
 		std::unordered_set<std::string> GetEqualTags() {
 			return { "default", "copy" };

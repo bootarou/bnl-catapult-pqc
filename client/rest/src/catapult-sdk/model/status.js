@@ -49,6 +49,7 @@ const toStringInternal = code => {
 	case 0x80430068: return 'Failure_Core_Invalid_Link_Range';
 	case 0x80430069: return 'Failure_Core_Too_Many_Links';
 	case 0x8043006A: return 'Failure_Core_Link_Start_Epoch_Invalid';
+	case 0x8043006B: return 'Failure_Core_Invalid_Vrf_Reservation';
 	case 0x81490001: return 'Failure_Hash_Already_Exists';
 	case 0x80530001: return 'Failure_Signature_Not_Verifiable';
 	case 0x804C0001: return 'Failure_AccountLink_Link_Already_Exists';

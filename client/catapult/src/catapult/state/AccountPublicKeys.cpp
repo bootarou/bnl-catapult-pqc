@@ -257,6 +257,26 @@ namespace catapult { namespace state {
 		m_vrfRegistrationHeight = height;
 	}
 
+	const VrfPublicKey& AccountPublicKeys::nextVrfRoot() const {
+		return m_nextVrfRoot;
+	}
+
+	Height AccountPublicKeys::nextVrfActivationHeight() const {
+		return m_nextVrfActivationHeight;
+	}
+
+	void AccountPublicKeys::setNextVrfRegistration(const VrfPublicKey& root, Height activationHeight) {
+		m_nextVrfRoot = Height(0) == activationHeight ? VrfPublicKey() : root;
+		m_nextVrfActivationHeight = activationHeight;
+	}
+
+	std::pair<VrfPublicKey, Height> AccountPublicKeys::vrfRegistrationAt(Height blockHeight) const {
+		if (Height(0) != m_nextVrfActivationHeight && m_nextVrfActivationHeight <= blockHeight)
+			return { m_nextVrfRoot, m_nextVrfActivationHeight };
+
+		return { vrf().get(), vrfRegistrationHeight() };
+	}
+
 	const AccountPublicKeys::PublicKeysAccessor<model::PinnedVotingKey>& AccountPublicKeys::voting() const {
 		return m_votingPublicKeysAccessor;
 	}

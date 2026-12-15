@@ -37,6 +37,9 @@ namespace catapult { namespace harvesting {
 		/// Harvester VRF private key. Used only when harvesting is enabled.
 		std::string HarvesterVrfPrivateKey;
 
+		/// Optional private key for a reserved iVRF root.
+		std::string HarvesterNextVrfPrivateKey;
+
 		/// Enables harvesting using configured harvester keys when \c true.
 		bool EnableAutoHarvesting;
 

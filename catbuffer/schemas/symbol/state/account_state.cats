@@ -41,7 +41,14 @@ struct AccountState
 	node_public_key = PublicKey if NODE in supplemental_public_keys_mask
 
 	# vrf public key
-	vrf_public_key = PublicKey if VRF in supplemental_public_keys_mask
+	vrf_public_key = VrfPublicKey if VRF in supplemental_public_keys_mask
+
+	# activation height of the base iVRF registration
+	vrf_registration_height = Height if VRF in supplemental_public_keys_mask
+
+	# reserved iVRF public root and its activation height
+	next_vrf_root = VrfPublicKey if NEXT_VRF in supplemental_public_keys_mask
+	next_vrf_activation_height = Height if NEXT_VRF in supplemental_public_keys_mask
 
 	# voting public keys
 	voting_public_keys = array(PinnedVotingKey, voting_public_keys_count)

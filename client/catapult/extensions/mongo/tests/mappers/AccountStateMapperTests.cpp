@@ -160,6 +160,14 @@ namespace catapult { namespace mongo { namespace mappers {
 		});
 	}
 
+	TEST(TEST_CLASS, CanMapReservedVrfRegistration) {
+		state::AccountState accountState(test::GenerateRandomAddress(), Height(1));
+		accountState.SupplementalPublicKeys.vrf().set(test::GenerateRandomByteArray<VrfPublicKey>());
+		accountState.SupplementalPublicKeys.setVrfRegistrationHeight(Height(1));
+		accountState.SupplementalPublicKeys.setNextVrfRegistration(test::GenerateRandomByteArray<VrfPublicKey>(), Height(33));
+		AssertMapping(accountState, ToDbModel(accountState));
+	}
+
 	// endregion
 
 	// region mapping - importance snapshots and activity buckets

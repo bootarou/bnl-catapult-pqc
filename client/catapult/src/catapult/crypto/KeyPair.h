@@ -44,7 +44,7 @@ namespace catapult { namespace crypto {
 	/// \note This type does not have a prefix because it's the default signature scheme used in catapult.
 	using KeyPair = BasicKeyPair<MlDsaKeyPairTraits>;
 
-	/// ED25519 key pair traits used exclusively for the (pre-quantum) VRF scheme.
+	/// iVRF key pair traits.
 	struct VrfKeyPairTraits {
 	public:
 		using PublicKey = VrfPublicKey;
@@ -53,9 +53,12 @@ namespace catapult { namespace crypto {
 	public:
 		/// Extracts a public key (\a publicKey) from a private key (\a privateKey).
 		static void ExtractPublicKeyFromPrivateKey(const PrivateKey& privateKey, PublicKey& publicKey);
+
+		/// Extracts an iVRF root using the configured \a depth.
+		static void ExtractPublicKeyFromPrivateKey(const PrivateKey& privateKey, PublicKey& publicKey, uint8_t depth);
 	};
 
-	/// ED25519 key pair used exclusively for the (pre-quantum) VRF scheme.
+	/// iVRF seed and public Merkle root.
 	using VrfKeyPair = BasicKeyPair<VrfKeyPairTraits>;
 
 	/// Private key utils.

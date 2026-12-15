@@ -1,12 +1,18 @@
-import { Hash256, PublicKey } from '../../src/CryptoTypes.js';
+import { Hash256, PrivateKey, PublicKey } from '../../src/CryptoTypes.js';
+import { SymbolFacade } from '../../src/facade/SymbolFacade.js';
+import { KeyPair } from '../../src/symbol/KeyPair.js';
+import MessageEncoder from '../../src/symbol/MessageEncoder.js';
 import { Address, Network } from '../../src/symbol/Network.js';
 import TransactionFactory from '../../src/symbol/TransactionFactory.js';
 import { generateMosaicId, generateNamespaceId } from '../../src/symbol/idGenerator.js';
+import { iVrfKeyTree } from '../../src/symbol/iVrf.js';
 import * as sc from '../../src/symbol/models.js';
+import { VrfKeyLinkTransactionV1Descriptor } from '../../src/symbol/models_ts.js';
 import { uint8ToHex } from '../../src/utils/converter.js';
 import { runBasicTransactionFactoryTests } from '../test/basicTransactionFactoryTests.js';
 import { expect } from 'chai';
 import crypto from 'crypto';
+import { readFileSync } from 'node:fs';
 
 describe('transaction factory (Symbol)', () => {
 	const TEST_SIGNER_PUBLIC_KEY = new PublicKey(crypto.randomBytes(PublicKey.SIZE));
@@ -45,7 +51,7 @@ describe('transaction factory (Symbol)', () => {
 
 			'struct:UnresolvedMosaic',
 
-			'UnresolvedAddress', 'Address', 'Hash256', 'PublicKey', 'VotingPublicKey',
+			'UnresolvedAddress', 'Address', 'Hash256', 'PublicKey', 'VotingPublicKey', 'VrfPublicKey',
 
 			'array[UnresolvedMosaicId]', 'array[TransactionType]', 'array[UnresolvedAddress]', 'array[UnresolvedMosaic]'
 		]);
@@ -54,6 +60,74 @@ describe('transaction factory (Symbol)', () => {
 	});
 
 	// endregion
+
+	it('serializes iVRF roots in standalone and embedded key links', () => {
+		const factory = new TransactionFactory(Network.TESTNET);
+		const root = new Uint8Array(sc.VrfPublicKey.SIZE).fill(7);
+		const descriptor = {
+			type: 'vrf_key_link_transaction_v1',
+			signerPublicKey: TEST_SIGNER_PUBLIC_KEY,
+			linkAction: 'link'
+		};
+		const standalone = factory.create({ ...descriptor, linkedPublicKey: root });
+		const embedded = factory.createEmbedded({ ...descriptor, linkedPublicKey: uint8ToHex(root) });
+
+		expect(sc.VrfKeyLinkTransactionV1.deserialize(standalone.serialize()).linkedPublicKey.bytes).to.deep.equal(root);
+		expect(sc.EmbeddedVrfKeyLinkTransactionV1.deserialize(embedded.serialize()).linkedPublicKey.bytes).to.deep.equal(root);
+		expect(() => factory.create({ ...descriptor, linkedPublicKey: TEST_SIGNER_PUBLIC_KEY.bytes })).to.throw(RangeError);
+	});
+
+	it('creates and signs an iVRF registration through the public facade', () => {
+		const facade = new SymbolFacade('testnet');
+		const account = facade.createAccount(new PrivateKey(new Uint8Array(PrivateKey.SIZE).fill(1)));
+		const tree = new iVrfKeyTree(new Uint8Array(PrivateKey.SIZE).fill(2), 3);
+		const descriptor = new VrfKeyLinkTransactionV1Descriptor(tree.root, sc.LinkAction.LINK);
+		const transaction = facade.createTransactionFromTypedDescriptor(descriptor, account.publicKey, 100, 60);
+		const signature = account.signTransaction(transaction);
+		TransactionFactory.attachSignature(transaction, signature);
+		const decoded = sc.VrfKeyLinkTransactionV1.deserialize(transaction.serialize());
+
+		expect(decoded.linkedPublicKey.bytes).to.deep.equal(tree.root);
+		expect(facade.verifyTransaction(decoded, signature)).to.equal(true);
+	});
+
+	it('serializes ML-DSA voting keys in standalone and embedded key links', () => {
+		const factory = new TransactionFactory(Network.TESTNET);
+		const linkedPublicKey = new PublicKey(new Uint8Array(1312).fill(7));
+		const descriptor = {
+			type: 'voting_key_link_transaction_v1',
+			signerPublicKey: TEST_SIGNER_PUBLIC_KEY,
+			linkedPublicKey,
+			startEpoch: 2,
+			endEpoch: 361,
+			linkAction: 'link'
+		};
+		const standalone = factory.create(descriptor);
+		const embedded = factory.createEmbedded(descriptor);
+		const decoded = sc.VotingKeyLinkTransactionV1.deserialize(standalone.serialize());
+		const decodedEmbedded = sc.EmbeddedVotingKeyLinkTransactionV1.deserialize(embedded.serialize());
+
+		for (const transaction of [decoded, decodedEmbedded]) {
+			expect(transaction.linkedPublicKey.bytes).to.deep.equal(linkedPublicKey.bytes);
+			expect(transaction.startEpoch.value).to.equal(2);
+			expect(transaction.endEpoch.value).to.equal(361);
+			expect(transaction.linkAction).to.equal(sc.LinkAction.LINK);
+		}
+	});
+
+	it('fits a 1024-byte encrypted transfer message in the bundled network configuration', () => {
+		const config = readFileSync(new URL('../../../../client/catapult/resources/config-network.properties', import.meta.url), 'utf8');
+		const maxMessageSize = Number(/^maxMessageSize\s*=\s*(\d+)/m.exec(config)[1]);
+		const sender = new MessageEncoder(new KeyPair(new PrivateKey(new Uint8Array(PrivateKey.SIZE).fill(1))));
+		const recipient = new MessageEncoder(new KeyPair(new PrivateKey(new Uint8Array(PrivateKey.SIZE).fill(2))));
+		const plaintext = new Uint8Array(1024).fill(3);
+		const message = sender.encode(recipient.mlKemPublicKey, plaintext);
+		const transaction = new TransactionFactory(Network.TESTNET).create({ type: 'transfer_transaction_v1', message });
+		const decoded = sc.TransferTransactionV1.deserialize(transaction.serialize());
+
+		expect(decoded.message.length).to.be.at.most(maxMessageSize);
+		expect(recipient.tryDecode(sender.publicKey, decoded.message)).to.deep.equal({ isDecoded: true, message: plaintext });
+	});
 
 	// region lookupTransactionName
 

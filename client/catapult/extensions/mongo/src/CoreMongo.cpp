@@ -32,6 +32,7 @@ namespace catapult { namespace mongo {
 		// transaction support
 		manager.addTransactionSupport(mappers::CreateVotingKeyLinkTransactionMongoPlugin());
 		manager.addTransactionSupport(mappers::CreateVrfKeyLinkTransactionMongoPlugin());
+		manager.addTransactionSupport(mappers::CreateVrfKeyReservationTransactionMongoPlugin());
 
 		// cache storage support
 		manager.addStorageSupport(storages::CreateMongoAccountStateCacheStorage(manager.mongoContext(), manager.networkIdentifier()));

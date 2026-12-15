@@ -282,10 +282,10 @@ describe('converter', () => {
 			const misalignedBuffer = new Uint8Array(data.buffer, 1, size);
 
 			// Act:
-			expect(() => bytesToInt(misalignedBuffer, size, isSigned)).to.throw(/start offset of (Ui|I)nt.+Array should be/);
+			expect(bytesToInt(misalignedBuffer, size, isSigned)).to.equal(bytesToInt(misalignedBuffer.slice(), size, isSigned));
 		};
 
-		it('fails on misaligned access', () => {
+		it('reads misaligned integer data', () => {
 			assertBytesToIntOnMisaligned([0xFF, 0x11, 0x80], 2, true);
 			assertBytesToIntOnMisaligned([0xFF, 0x11, 0x80], 2, false);
 			assertBytesToIntOnMisaligned([0xFF, 0x11, 0x22, 0x33, 0x80], 4, true);
@@ -310,10 +310,10 @@ describe('converter', () => {
 			const misalignedBuffer = new Uint8Array(data.buffer, 1, size);
 
 			// Act:
-			expect(() => bytesToInt(misalignedBuffer, size, isSigned)).to.throw(/start offset of Big(Ui|I)nt.+Array should be/);
+			expect(bytesToInt(misalignedBuffer, size, isSigned)).to.equal(bytesToInt(misalignedBuffer.slice(), size, isSigned));
 		};
 
-		it('fails on misaligned access', () => {
+		it('reads misaligned integer data', () => {
 			assertBytesToIntOnMisaligned([0xFF, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x80], 8, true);
 			assertBytesToIntOnMisaligned([0xFF, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x80], 8, false);
 		});

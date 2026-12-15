@@ -35,7 +35,13 @@ namespace catapult { namespace plugins {
 			sub.notify(KeyLinkActionNotification(transaction.LinkAction));
 			sub.notify(VrfKeyLinkNotification(transaction.SignerPublicKey, transaction.LinkedPublicKey, transaction.LinkAction));
 		}
+
+		template<typename TTransaction>
+		void PublishReservation(const TTransaction& transaction, const PublishContext&, NotificationSubscriber& sub) {
+			sub.notify(VrfKeyReservationNotification(transaction));
+		}
 	}
 
 	DEFINE_TRANSACTION_PLUGIN_FACTORY(VrfKeyLink, Default, Publish)
+	DEFINE_TRANSACTION_PLUGIN_FACTORY(VrfKeyReservation, Default, PublishReservation)
 }}

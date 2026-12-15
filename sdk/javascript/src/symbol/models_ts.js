@@ -456,7 +456,7 @@ export class VotingKeyLinkTransactionV1Descriptor {
 export class VrfKeyLinkTransactionV1Descriptor {
 	/**
 	 * Creates a descriptor for VrfKeyLinkTransactionV1.
-	 * @param {PublicKey} linkedPublicKey Linked VRF public key.
+	 * @param {models.VrfPublicKey|Uint8Array|string} linkedPublicKey Linked iVRF root.
 	 * @param {models.LinkAction} linkAction Account link action.
 	 */
 	constructor(linkedPublicKey, linkAction) {
@@ -464,6 +464,35 @@ export class VrfKeyLinkTransactionV1Descriptor {
 			type: 'vrf_key_link_transaction_v1',
 			linkedPublicKey,
 			linkAction
+		};
+	}
+
+	/**
+	 * Builds a representation of this descriptor that can be passed to a factory function.
+	 * @returns {object} Descriptor that can be passed to a factory function.
+	 */
+	toMap() {
+		return this.rawDescriptor;
+	}
+}
+
+export class VrfKeyReservationTransactionV1Descriptor {
+	/**
+	 * Creates a descriptor for VrfKeyReservationTransactionV1.
+	 * @param {models.VrfPublicKey} nextRoot Root to activate at the end of the current effective registration's window.
+	 * @param {models.VrfPublicKey} previousRoot Current base registration.
+	 * @param {models.Height} previousActivationHeight None
+	 * @param {models.VrfPublicKey} previousNextRoot Previously reserved registration, or zero root and height if absent.
+	 * @param {models.Height} previousNextActivationHeight None
+	 */
+	constructor(nextRoot, previousRoot, previousActivationHeight, previousNextRoot, previousNextActivationHeight) {
+		this.rawDescriptor = {
+			type: 'vrf_key_reservation_transaction_v1',
+			nextRoot,
+			previousRoot,
+			previousActivationHeight,
+			previousNextRoot,
+			previousNextActivationHeight
 		};
 	}
 

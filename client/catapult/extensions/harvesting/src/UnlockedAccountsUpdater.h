@@ -41,7 +41,8 @@ namespace catapult { namespace harvesting {
 				UnlockedAccounts& unlockedAccounts,
 				const Key& signingPublicKey,
 				const crypto::KeyPair& encryptionKeyPair,
-				const config::CatapultDataDirectory& dataDirectory);
+				const config::CatapultDataDirectory& dataDirectory,
+				uint8_t iVrfTreeDepth = crypto::iVrf_Default_Tree_Depth);
 
 	public:
 		/// Loads storage.
@@ -57,6 +58,7 @@ namespace catapult { namespace harvesting {
 		const crypto::KeyPair& m_encryptionKeyPair;
 		crypto::MlKemKeyPair m_kemKeyPair;
 		config::CatapultDataDirectory m_dataDirectory;
+		uint8_t m_iVrfTreeDepth;
 		std::string m_harvestersFilename;
 		UnlockedAccountsStorage m_unlockedAccountsStorage;
 	};

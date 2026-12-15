@@ -767,6 +767,24 @@ namespace catapult { namespace state {
 		AssertCanRoundtripValueWithMosaics<TTraits>(0);
 	}
 
+	SERIALIZER_TEST(CanRoundtripReservedVrfRegistration) {
+		ForEachRandomSeed([](const auto& seed) {
+			auto original = CreateRandomAccountState(3, seed);
+			TTraits::CoerceToDesiredFormat(original);
+			const auto currentRoot = original.SupplementalPublicKeys.vrf().get();
+			auto root = currentRoot;
+			root[0] ^= 1;
+			original.SupplementalPublicKeys.setNextVrfRegistration(root, Height(33));
+
+			auto result = test::RunRoundtripBufferTest<typename TTraits::Serializer>(original);
+			EXPECT_EQ(root, result.SupplementalPublicKeys.nextVrfRoot());
+			EXPECT_EQ(Height(33), result.SupplementalPublicKeys.nextVrfActivationHeight());
+			EXPECT_EQ(currentRoot, result.SupplementalPublicKeys.vrfRegistrationAt(Height(32)).first);
+			EXPECT_EQ(std::make_pair(root, Height(33)), result.SupplementalPublicKeys.vrfRegistrationAt(Height(33)));
+			AssertEqual<TTraits>(seed, original, std::move(result));
+		});
+	}
+
 	SERIALIZER_TEST(CanRoundtripValueWithSomeMosaics) {
 		AssertCanRoundtripValueWithMosaics<TTraits>(3);
 	}

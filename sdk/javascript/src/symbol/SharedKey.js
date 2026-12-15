@@ -16,9 +16,8 @@ export const MlKemPublicKeySize = 1184;
  */
 export const MlKemCiphertextSize = 1088;
 
-// domain-separation label used when expanding a 32-byte account seed into the 64-byte ML-KEM (d, z) seed
-// note: must match the C++ node (crypto/SharedKey.cpp DeriveMlKemSeed)
-const ML_KEM_SEED_LABEL = utf8ToBytes('catapult-mlkem-seed');
+// Preserve the seven-byte label used by deployed 64-bit nodes when deriving their ML-KEM key pairs.
+const ML_KEM_SEED_LABEL = utf8ToBytes('catapul');
 
 // HKDF label; matches the C++ Hkdf_Hmac_Sha256_32 (zeroed salt, info = "catapult", L = 32)
 const HKDF_INFO = utf8ToBytes('catapult');

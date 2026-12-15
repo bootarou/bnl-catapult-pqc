@@ -30,4 +30,26 @@ namespace catapult { namespace model {
 
 	/// Notification of a vrf key link.
 	using VrfKeyLinkNotification = BasicKeyLinkNotification<VrfPublicKey, Core_Vrf_Key_Link_Notification>;
+
+	struct VrfKeyReservationNotification : public Notification {
+		static constexpr auto Notification_Type = Core_Vrf_Key_Reservation_Notification;
+
+		Key Signer;
+		VrfPublicKey NextRoot;
+		VrfPublicKey PreviousRoot;
+		Height PreviousActivationHeight;
+		VrfPublicKey PreviousNextRoot;
+		Height PreviousNextActivationHeight;
+
+		template<typename TTransaction>
+		explicit VrfKeyReservationNotification(const TTransaction& transaction)
+				: Notification(Notification_Type, sizeof(VrfKeyReservationNotification))
+				, Signer(transaction.SignerPublicKey)
+				, NextRoot(transaction.NextRoot)
+				, PreviousRoot(transaction.PreviousRoot)
+				, PreviousActivationHeight(transaction.PreviousActivationHeight)
+				, PreviousNextRoot(transaction.PreviousNextRoot)
+				, PreviousNextActivationHeight(transaction.PreviousNextActivationHeight)
+		{}
+	};
 }}

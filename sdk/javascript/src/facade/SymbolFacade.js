@@ -7,6 +7,7 @@ import {
 	Signature
 } from '../CryptoTypes.js';
 import { NetworkLocator } from '../Network.js';
+import { calculateTransactionFee } from '../symbol/FeeCalculator.js';
 import { KeyPair, Verifier } from '../symbol/KeyPair.js';
 import MessageEncoder from '../symbol/MessageEncoder.js';
 import {
@@ -287,8 +288,7 @@ export class SymbolFacade {
 				: cosignatureCount - rawDescriptor.cosignatures.length;
 		}
 
-		const transactionWithCosignaturesSize = transaction.size + (cosignatureCountAdjustment * new sc.Cosignature().size);
-		transaction.fee = new sc.Amount(BigInt(transactionWithCosignaturesSize) * BigInt(feeMultiplier));
+		transaction.fee = new sc.Amount(calculateTransactionFee(transaction, feeMultiplier, cosignatureCountAdjustment));
 		return transaction;
 	}
 

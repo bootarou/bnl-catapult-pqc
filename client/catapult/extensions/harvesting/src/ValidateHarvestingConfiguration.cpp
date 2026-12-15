@@ -38,5 +38,8 @@ namespace catapult { namespace harvesting {
 
 		if (!IsHarvesterPrivateKeyValid(config.EnableAutoHarvesting, config.HarvesterVrfPrivateKey))
 			CATAPULT_THROW_AND_LOG_0(utils::property_malformed_error, "HarvesterVrfPrivateKey must be a valid private key");
+
+		if (!IsHarvesterPrivateKeyValid(false, config.HarvesterNextVrfPrivateKey))
+			CATAPULT_THROW_AND_LOG_0(utils::property_malformed_error, "HarvesterNextVrfPrivateKey must be a valid private key when provided");
 	}
 }}

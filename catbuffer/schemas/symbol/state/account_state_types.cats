@@ -31,6 +31,9 @@ enum AccountKeyTypeFlags : uint8
 	# VRF public key
 	VRF = 0x04
 
+	# reserved iVRF public root
+	NEXT_VRF = 0x08
+
 # enumeration of account state formats
 enum AccountStateFormat : uint8
 	# regular account

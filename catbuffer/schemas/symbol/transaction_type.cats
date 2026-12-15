@@ -18,6 +18,9 @@ enum TransactionType : uint16
 	# VrfKeyLinkTransaction
 	VRF_KEY_LINK = 0x4243
 
+	# Reserve the next iVRF root.
+	VRF_KEY_RESERVATION = 0x4343
+
 	# HashLockTransaction
 	HASH_LOCK = 0x4148
 

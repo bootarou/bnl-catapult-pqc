@@ -19,6 +19,7 @@
 *** along with Catapult. If not, see <http://www.gnu.org/licenses/>.
 **/
 
+#include "catapult/crypto/KeyPair.h"
 #include "catapult/crypto/iVrf.h"
 #include "tests/test/nodeps/Random.h"
 #include "tests/TestHarness.h"
@@ -46,6 +47,27 @@ namespace catapult { namespace crypto {
 	// endregion
 
 	// region prove / verify
+
+	TEST(TEST_CLASS, RegistrationWindowChangesAtTheFirstHeightAfterExpiry) {
+		constexpr uint8_t Depth = 5;
+		EXPECT_FALSE(iVrfIsActiveAt(Height(1), Height(0), Depth));
+		EXPECT_TRUE(iVrfIsActiveAt(Height(1), Height(1), Depth));
+		EXPECT_TRUE(iVrfIsActiveAt(Height(1), Height(32), Depth));
+		EXPECT_FALSE(iVrfIsActiveAt(Height(1), Height(33), Depth));
+		EXPECT_FALSE(iVrfIsActiveAt(Height(33), Height(32), Depth));
+		EXPECT_TRUE(iVrfIsActiveAt(Height(33), Height(33), Depth));
+		EXPECT_FALSE(iVrfIsActiveAt(Height(1), Height(1), 0));
+		EXPECT_FALSE(iVrfIsActiveAt(Height(1), Height(1), 64));
+	}
+
+	TEST(TEST_CLASS, KeyPairRootMatchesConfiguredDepth) {
+		auto seed = GenerateSeed();
+		iVrfKeyTree tree(seed, Test_Depth);
+		auto keyPair = VrfKeyPair::FromPrivate(PrivateKey::FromBuffer(seed), Test_Depth);
+
+		EXPECT_EQ(tree.root().copyTo<VrfPublicKey>(), keyPair.publicKey());
+		EXPECT_TRUE(iVrfVerify(keyPair.publicKey().copyTo<iVrfRoot>(), Test_Leaf_Count - 1, tree.prove(Test_Leaf_Count - 1), Test_Depth));
+	}
 
 	TEST(TEST_CLASS, ProofVerifiesForAllSampledIndices) {
 		// Arrange:
