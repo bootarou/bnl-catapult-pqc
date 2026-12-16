@@ -297,7 +297,7 @@ mongo uses the unmodified official `mongo:5.0.15` (not pushed). Details: [`PQC-i
 | 5 | Distribution channel for ML-KEM public keys (1184 B) | Not derivable from the account public key; on-chain publication mechanism not designed |
 | 6 | Image-size reduction (server 3.95 GB), arm64 multi-arch | Not started (`PQC-images.md` §5) |
 | 7 | Default `iVrfActivationDelay` for grinding resistance | 0 (disabled). Production deployments should set a delay comparable to importance grouping |
-| 8 | Capacity presets (`maxTransactionsPerBlock` 6,000 is inconsistent with `maxBlockCacheSize` 10 MB under PQC sizes) | Open; recommended values in `PQC-size-report.md` §5 |
+| 8 | PQC capacity presets | Fresh RC1 chains default to 30 seconds and 1,000 transactions per block. The old 10 MB field was not enforced. Load testing remains separate (see [capacity report](PQC-size-report.md) §5). |
 
 ---
 

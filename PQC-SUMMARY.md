@@ -261,7 +261,7 @@ mongo は公式 `mongo:5.0.15` を無改変で使用（プッシュ対象外）�
 | 5 | ML-KEM 公開鍵（1184B）の配布経路 | アカウント公開鍵から導出不可のため別途入手が必要。オンチェーン公開の仕組みは未設計 |
 | 6 | イメージサイズ削減（server 3.95GB）・arm64 マルチアーチ | 未着手（`PQC-images.md` §5） |
 | 7 | VRF grinding 対策の `iVrfActivationDelay` 既定値 | 0（無効）。本番運用時は importance grouping 相当の遅延を設定すべき |
-| 8 | 容量関連の preset 調整（`maxTransactionsPerBlock` 6,000 は `maxBlockCacheSize` 10MB と不整合） | 未対応。推奨値は `PQC-size-report.md` §5 |
+| 8 | PQCの容量プリセット | 新規RC1は30秒・1,000件／ブロック。旧10 MBは実効上限ではない。負荷試験は別途（[容量レポート](PQC-size-report.md) §5）。 |
 
 ---
 
